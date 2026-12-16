@@ -34,7 +34,7 @@ import requests
 # BLS blocks requests without a real contact in the User-Agent.
 # Put your email in a file named contact_email.txt next to this script (it's git-ignored),
 # or set the BLS_CONTACT_EMAIL environment variable.
-_email_file = Path(__file__).parent / "contact_email.txt"
+_email_file = Path(__file__).parent.parent / "contact_email.txt"
 CONTACT_EMAIL = os.environ.get(
     "BLS_CONTACT_EMAIL",
     _email_file.read_text().strip() if _email_file.exists() else "your_email@example.com",
@@ -57,8 +57,9 @@ OCCS = {**ENGINEERING, **BENCHMARKS}
 FOCUS_METRO = "41740"  # San Diego-Chula Vista-Carlsbad, CA
 BASE_YEAR = 2015
 
-ROOT = Path(__file__).parent
-RAW, CLEAN, OUT = ROOT / "data/raw", ROOT / "data/clean", ROOT / "output"
+HERE = Path(__file__).parent          # this week's folder (scripts + output)
+ROOT = HERE.parent                     # repo root (shared data/)
+RAW, CLEAN, OUT = ROOT / "data/raw", ROOT / "data/clean", HERE / "output"
 for d in (RAW, CLEAN, OUT):
     d.mkdir(parents=True, exist_ok=True)
 

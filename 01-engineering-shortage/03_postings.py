@@ -25,8 +25,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import requests
 
-ROOT = Path(__file__).parent
-RAW, CLEAN, OUT = ROOT / "data/raw", ROOT / "data/clean", ROOT / "output"
+HERE = Path(__file__).parent          # this week's folder (scripts + output)
+ROOT = HERE.parent                     # repo root (shared data/)
+RAW, CLEAN, OUT = ROOT / "data/raw", ROOT / "data/clean", HERE / "output"
 for d in (RAW, OUT):
     d.mkdir(parents=True, exist_ok=True)
 

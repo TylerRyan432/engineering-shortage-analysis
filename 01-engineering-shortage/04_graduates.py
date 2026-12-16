@@ -41,8 +41,9 @@ AWARDS = {"5": "Bachelor's", "7": "Master's"}
 COLORS = {"Civil Engineering": "#e36209", "Mechanical Engineering": "#8250df",
           "Electrical & Electronics Engineering": "#2da44e"}
 
-ROOT = Path(__file__).parent
-RAW, CLEAN, OUT = ROOT / "data/raw", ROOT / "data/clean", ROOT / "output"
+HERE = Path(__file__).parent          # this week's folder (scripts + output)
+ROOT = HERE.parent                     # repo root (shared data/)
+RAW, CLEAN, OUT = ROOT / "data/raw", ROOT / "data/clean", HERE / "output"
 for d in (RAW, CLEAN, OUT):
     d.mkdir(parents=True, exist_ok=True)
 HEADERS = {"User-Agent": "Mozilla/5.0 (research project)"}

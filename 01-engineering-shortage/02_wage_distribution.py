@@ -20,8 +20,9 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
-ROOT = Path(__file__).parent
-CLEAN, OUT = ROOT / "data/clean", ROOT / "output"
+HERE = Path(__file__).parent          # this week's folder (scripts + output)
+ROOT = HERE.parent                     # repo root (shared data/)
+CLEAN, OUT = ROOT / "data/clean", HERE / "output"
 
 ENGINEERING = ["Civil Engineers", "Mechanical Engineers",
                "Electrical Engineers", "Electronics Engineers"]
