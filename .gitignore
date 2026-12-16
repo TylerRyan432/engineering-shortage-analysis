@@ -1,0 +1,13 @@
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+
+# Raw downloads are large (BLS + IPEDS zips exceed GitHub limits); scripts re-download them
+data/raw/
+
+# Personal contact email used for BLS downloads
+contact_email.txt
+
+# Mac
+.DS_Store
