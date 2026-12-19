@@ -1,5 +1,5 @@
 """
-Week 02: Where is the engineering labor market tightest?
+Week 02: Where is engineering hiring pressure highest?
 =========================================================
 The question a search consultant gets: "Is it just us, or is it hard to hire engineers here?"
 
@@ -212,11 +212,11 @@ def fig_ranking(t: pd.DataFrame, latest: int, n: int = 20):
     fig, ax = plt.subplots(figsize=(9, 7.5))
     ax.barh([short(x) for x in d["metro"]], d["tightness_index"], color=colors)
     ax.axvline(0, color="black", lw=0.6)
-    ax.set_title(f"Tightest engineering labor markets (top {n} of {len(t)} metros)\n"
+    ax.set_title(f"Engineering labor market pressure index: top {n} of {len(t)} metros\n"
                  f"Index = avg. z-score of: engineer pay premium (cost-of-living adjusted),\n"
                  f"real pay growth {BASE_YEAR}–{latest}, and hiring momentum",
                  loc="left", fontsize=11)
-    ax.set_xlabel("Tightness index (0 = average metro)")
+    ax.set_xlabel("Pressure index (0 = average metro)")
     ax.spines[["top", "right"]].set_visible(False)
     fig.text(0.01, 0.01, "Sources: BLS OEWS; Indeed Hiring Lab; CPI-U. Civil, mechanical, electrical & "
              "electronics engineers. Author's calculations.", fontsize=7.5, color="grey")
@@ -277,10 +277,10 @@ def main():
     show = t[["metro", "engineers", "pay_vs_national_pct", "pay_premium_pct", growth_col, "postings_index", "tightness_index"]].copy()
     show["metro"] = show["metro"].map(short)
     show.columns = ["Metro", "Engineers", "Pay vs US %", "Premium vs local %", f"Real pay growth {BASE_YEAR}-{latest} %",
-                    "Postings (Feb20=100)", "Tightness"]
+                    "Postings (Feb20=100)", "Pressure"]
     pd.set_option("display.width", 160)
     print(f"\n{len(t)} metros with {MIN_ENGINEERS:,}+ engineers. Indeed data through "
-          f"{t.attrs['postings_date']:%Y-%m-%d}.\n\nTop 15 tightest:\n")
+          f"{t.attrs['postings_date']:%Y-%m-%d}.\n\nTop 15 by pressure index:\n")
     print(show.head(15).round(1).to_string(index=False))
     if FOCUS_METRO in t.index:
         r = t.loc[FOCUS_METRO]

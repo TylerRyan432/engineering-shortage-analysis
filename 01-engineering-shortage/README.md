@@ -4,28 +4,24 @@
 *Tyler Lieberman, MS Economics (George Mason University)*
 
 ## Summary
-Employers say they can't find engineers. If that were a true shortage, basic economics predicts
-rising real wages. This project tests that for civil, mechanical, and electrical engineers using
-public data from BLS, Indeed Hiring Lab, and NCES.
-
-**The data show the opposite of what a shortage predicts:**
+Employers say they can't find engineers. In a simple competitive market, a shortage should push real wages up. This project checks that prediction for civil, mechanical and electrical engineers using public data from BLS, Indeed Hiring Lab and NCES.
 
 | | Job postings vs. Feb 2020 (Dec 2026) | Real median wage, 2015→2025 | Bachelor's degrees, 2020 peak→2024 |
 |---|---|---|---|
 | Civil engineers | +59% (rank #6 of 47 sectors) | −9.3% | −10% |
 | Mechanical engineers | +78% (rank #3) | −7.9% | −12% |
 | Electrical engineers | +63% (rank #5) | −4.1% | −16% |
+| Comparable professions (avg of 5) | n/a | −5.9% | n/a |
 | All workers / all jobs | +7% | +4.2% | −4% |
 
-1. **Demand surged.** Engineering postings rose faster than in almost any other occupational sector.
-2. **New supply shrank.** Engineering bachelor's degrees fell from their 2020 peak, faster than degrees overall.
-3. **Real pay fell anyway, across the whole pay scale.** Wages at the 25th, 50th, and 75th
-   percentiles fell by similar amounts, so retirements (a composition shift) don't explain the decline.
+1. **Advertised demand surged.** Engineering postings rose faster than in almost any other occupational sector, and for civil engineers actual employment rose too (+22%, 2020 to 2025).
+2. **The domestic new-graduate pipeline weakened.** Engineering bachelor's degrees fell from their 2020 peak, faster than degrees overall. Degrees are one source of supply, not the whole workforce.
+3. **Real pay fell in 2019–22, then partly recovered.** Almost all of the decline came during the 2021–22 inflation spike, across the whole pay scale. Professions with similar education (accountants, architects, financial analysts, chemists, management analysts) lost about as much, so the decline is a broad squeeze on salaried professional pay, not something unique to engineering. Since 2022, engineering pay has recovered faster than those professions (+4.0% vs +1.0% real).
 
-Rising demand plus shrinking supply plus falling real wages is a puzzle. Candidate explanations,
-to be tested next: salary bands and project budgets that adjust slowly to inflation; postings that
-overstate true openings (evergreen and duplicate listings); and narrow requirements (licensure,
-years of experience) at fixed pay, i.e. a mismatch rather than a general shortage.
+**Conclusion.** The evidence does not show a general absence of engineers. It shows rising demand meeting pay that adjusts slowly: salaries fell behind inflation in 2021–22, and the shortfall employers report looks largely like a shortage *at prevailing pay*. That reading is consistent with localized shortages, skill and licensure mismatches (see week 03) and the recent catch-up in engineering pay. Compensation rigidity, the gap between advertised and realized demand, and differences by discipline and metro are the open questions this series investigates next.
+
+## Robustness checks
+Responses to reviewer objections are in [`robustness/`](robustness/README.md): wage changes by period, comparison with similar professions, and postings vs. actual employment.
 
 ## Charts
 | | |

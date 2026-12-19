@@ -1,0 +1,12 @@
+fiscal_year,exam,module,first_time_volume,first_time_pass_rate,repeat_volume,repeat_pass_rate,source
+2024-25,PE,Civil: Construction,1565,0.62,716,0.40,NCEES Squared 2025 (https://ncees.org/wp-content/uploads/2026/03/2025-Squared_access.pdf)
+2024-25,PE,Civil: Geotechnical,782,0.65,360,0.42,NCEES Squared 2025
+2024-25,PE,Civil: Structural,2879,0.61,1314,0.42,NCEES Squared 2025
+2024-25,PE,Civil: Transportation,3677,0.59,1783,0.42,NCEES Squared 2025
+2024-25,PE,Civil: Water Resources and Environmental,4313,0.71,1384,0.50,NCEES Squared 2025
+2024-25,FE,Civil,16639,0.61,9863,0.32,NCEES Squared 2025
+2016-17,PE,Civil: Transportation,3222,0.68,,,NCEES via NSPE PE Magazine Jul 2018 (https://www.nspe.org/career-growth/pe-magazine/july-2018/most-popular-pe-exams-pass-rates)
+2016-17,PE,Civil: Water Resources and Environmental,3173,0.70,,,NCEES via NSPE PE Magazine Jul 2018
+2016-17,PE,Civil: Structural,3007,0.67,,,NCEES via NSPE PE Magazine Jul 2018
+2016-17,PE,Civil: Construction,1582,0.57,,,NCEES via NSPE PE Magazine Jul 2018
+2016-17,PE,Civil: Geotechnical,1056,0.65,,,NCEES via NSPE PE Magazine Jul 2018
