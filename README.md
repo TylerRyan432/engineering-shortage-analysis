@@ -7,7 +7,7 @@ One question a week that hiring managers and engineers ask about the engineering
 | Week | Question | Headline finding |
 |---|---|---|
 | [01](01-engineering-shortage/) | Is there really an engineering shortage? | Postings surged and graduates fell, but real engineer pay dropped in 2021–22 (as it did for similar professions) and is only now catching up: a shortage at prevailing pay |
-| [02](02-tightest-metros/) | Where is hiring pressure highest? | Mid-sized metros lead: Albuquerque, Baton Rouge and Columbus (IN) top 135 metros |
+| [02](02-tightest-metros/) | Where is hiring pressure highest? | Albuquerque and Baton Rouge stay near the top across 1,000 weightings; rankings differ almost completely by discipline |
 | [03](03-pe-license-bottleneck/) | Why can't we find a PE? | About 10,900 engineers pass a civil PE exam a year, vs. 23,600 projected civil openings |
 
 ## Tools
