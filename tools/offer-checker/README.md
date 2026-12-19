@@ -1,5 +1,7 @@
 # Engineering Offer Competitiveness Checker
 
+**Try it: [engineering-offer-checker.streamlit.app](https://engineering-offer-checker.streamlit.app)**
+
 **The question I get asked:** "Is our offer competitive?"
 
 Pick an engineering role, a metro and a base salary. The app estimates where that salary lands in the local pay distribution ("This offer is at the 31st percentile for civil engineers in Phoenix, AZ"), shows how far it is from the median, and ranks the metros where the same offer would be most and least competitive.
@@ -39,5 +41,5 @@ python tools/offer-checker/prepare_data.py
 ```
 This rewrites `oews_engineering_pay.csv`, the small file the app reads.
 
-## Deploy for free
-Sign in at share.streamlit.io with GitHub, choose **Create app**, pick this repository, and set the main file to `tools/offer-checker/app.py`.
+## Deployment
+Hosted free on Streamlit Community Cloud at https://engineering-offer-checker.streamlit.app. It redeploys automatically when `main` is pushed.

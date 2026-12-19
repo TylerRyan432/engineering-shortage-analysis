@@ -13,7 +13,7 @@ One question a week that hiring managers and engineers ask about the engineering
 ## Tools
 | Tool | What it does |
 |---|---|
-| [Offer Competitiveness Checker](tools/offer-checker/) | Enter a role, metro and salary to see where the offer lands in local pay percentiles (BLS OEWS, 12 roles, 388 metros) |
+| [Offer Competitiveness Checker](https://engineering-offer-checker.streamlit.app) ([code](tools/offer-checker/)) | **Live app.** Enter a role, metro and salary to see where the offer lands in local pay percentiles (BLS OEWS, 12 roles, 388 metros) |
 
 ## Setup
 Requires Python 3.9+.
