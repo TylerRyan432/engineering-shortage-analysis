@@ -10,6 +10,8 @@ Pick an engineering role (or a job title), a metro, and a salary or pay band. Th
 - **Two-role comparison:** puts the same offer against a second occupation side by side, e.g. an aerospace design engineer measured against both aerospace and mechanical engineers. The gap between the two shows which employers a client is really competing with.
 - **Pay bands:** enter a band (say \$105k–\$140k) instead of one number to see the percentile range it covers and the share of local workers the top of the band out-pays.
 - **Hiring industry (optional):** adjusts local pay by how much the industry pays the role nationally, relative to all industries, using 17 curated 4-digit NAICS industries (A/E firms, MEP contractors, utilities, aerospace, semiconductors, medical devices and others). BLS publishes industry pay nationally only, so the adjustment is an estimate.
+- **Search difficulty:** a 0–7 rule of thumb (Easier / Moderate / Hard) from the local talent pool, where the pay lands (weighted most), and the metro's engineering market pressure tier from [Week 02](../../02-tightest-metros). It can't see niche requirements (clearances, ITAR, specific software, licensure), which usually make a search harder.
+- **Copy-ready summary:** a short plain-text market check, with a link back to the exact view, to paste into a client email.
 - **Experience level (optional):** compares the offer with the pay band a competitive offer typically targets at that level, and says how much it would take to reach it.
 - **Shareable links:** the page address updates with your inputs, so a specific check can be sent as a link.
 - **Small-sample flag:** warns when few people hold the role in a metro and BLS estimates are less precise.
@@ -44,8 +46,9 @@ After a new BLS release, run `01-engineering-shortage/01_pull_oews.py`, then:
 ```
 python tools/offer-checker/prepare_data.py
 python tools/offer-checker/prepare_industry.py
+python tools/offer-checker/prepare_pressure.py   # after re-running 02-tightest-metros/02b_robustness.py
 ```
-These rewrite `oews_engineering_pay.csv` and `oews_industry_pay.csv`, the small files the app reads. The industry script downloads BLS's national industry file (`oesmYYin4.zip`) once.
+These rewrite `oews_engineering_pay.csv`, `oews_industry_pay.csv` and `metro_pressure.csv`, the small files the app reads. The industry script downloads BLS's national industry file (`oesmYYin4.zip`) once.
 
 ## Deployment
 Hosted free on Streamlit Community Cloud at https://engineering-offer-checker.streamlit.app. It redeploys automatically when `main` is pushed.

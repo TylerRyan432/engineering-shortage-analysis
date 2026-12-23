@@ -1,0 +1,122 @@
+AREA,metro,pressure_index,market_type,tier
+10740,"Albuquerque, NM",1.79,Broad pressure,High
+12940,"Baton Rouge, LA",1.58,Broad pressure,High
+18020,"Columbus, IN",1.56,Pay-led,High
+11700,"Asheville, NC",1.21,Broad pressure,High
+18580,"Corpus Christi, TX",1.1,Broad pressure,High
+14260,"Boise City, ID",1.06,Broad pressure,High
+24660,"Greensboro, NC",0.98,Broad pressure,High
+33860,"Montgomery, AL",0.96,Broad pressure,High
+11260,"Anchorage, AK",0.92,Hiring-led,High
+26620,"Huntsville, AL",0.9,Hiring-led,High
+10900,"Allentown, PA",0.87,Pay-led,High
+24860,"Greenville, SC",0.79,Broad pressure,High
+16700,"Charleston, SC",0.77,Broad pressure,High
+21340,"El Paso, TX",0.75,Broad pressure,High
+12420,"Austin, TX",0.69,Broad pressure,High
+13140,"Beaumont, TX",0.67,Pay-led,High
+37900,"Peoria, IL",0.62,Mixed,High
+29820,"Las Vegas, NV",0.61,Broad pressure,High
+17900,"Columbia, SC",0.6,Broad pressure,High
+13820,"Birmingham, AL",0.57,Broad pressure,High
+39900,"Reno, NV",0.55,Hiring-led,High
+43620,"Sioux Falls, SD",0.55,Mixed,High
+12260,"Augusta, GA",0.55,Hiring-led,High
+33660,"Mobile, AL",0.55,Mixed,High
+30460,"Lexington, KY",0.54,Broad pressure,Above average
+47580,"Warner Robins, GA",0.52,Hiring-led,Above average
+26420,"Houston, TX",0.52,Mixed,Above average
+45780,"Toledo, OH",0.5,Mixed,Above average
+32820,"Memphis, TN",0.44,Broad pressure,Above average
+24340,"Grand Rapids, MI",0.43,Mixed,Above average
+34980,"Nashville, TN",0.4,Mixed,Above average
+37460,"Panama City, FL",0.4,Pay-led,Above average
+28140,"Kansas City, MO",0.38,Pay-led,Above average
+46060,"Tucson, AZ",0.35,Broad pressure,Above average
+39580,"Raleigh, NC",0.34,Broad pressure,Above average
+30780,"Little Rock, AR",0.31,Mixed,Above average
+11460,"Ann Arbor, MI",0.31,Pay-led,Above average
+41700,"San Antonio, TX",0.3,Broad pressure,Above average
+18880,"Crestview, FL",0.29,Broad pressure,Above average
+35380,"New Orleans, LA",0.27,Pay-led,Above average
+46140,"Tulsa, OK",0.27,Hiring-led,Above average
+23420,"Fresno, CA",0.27,Pay-led,Above average
+36740,"Orlando, FL",0.24,Pay-led,Above average
+16740,"Charlotte, NC",0.22,Mixed,Above average
+45060,"Syracuse, NY",0.16,Pay-led,Above average
+42020,"San Luis Obispo, CA",0.16,Mixed,Above average
+23060,"Fort Wayne, IN",0.16,Mixed,Above average
+19340,"Davenport, IA",0.15,Mixed,Average
+41940,"San Jose, CA",0.15,Pay-led,Above average
+44060,"Spokane, WA",0.14,Mixed,Average
+18140,"Columbus, OH",0.13,Mixed,Average
+37100,"Oxnard, CA",0.13,Pay-led,Average
+36260,"Ogden, UT",0.12,Hiring-led,Average
+45300,"Tampa, FL",0.11,Broad pressure,Average
+48620,"Wichita, KS",0.11,Hiring-led,Average
+40140,"Riverside, CA",0.09,Mixed,Average
+42200,"Santa Maria, CA",0.09,Pay-led,Average
+27260,"Jacksonville, FL",0.08,Mixed,Average
+25060,"Gulfport, MS",0.08,Hiring-led,Average
+16860,"Chattanooga, TN",0.05,Hiring-led,Average
+36540,"Omaha, NE",0.03,Hiring-led,Average
+49620,"York, PA",0.03,Mixed,Average
+40380,"Rochester, NY",0.02,Hiring-led,Average
+26900,"Indianapolis, IN",0.02,Mixed,Average
+19100,"Dallas, TX",0.02,Hiring-led,Average
+12060,"Atlanta, GA",0.01,Hiring-led,Average
+33340,"Milwaukee, WI",-0.02,Mixed,Average
+37340,"Palm Bay, FL",-0.02,Mixed,Average
+36420,"Oklahoma City, OK",-0.03,Mixed,Average
+12540,"Bakersfield, CA",-0.05,Mixed,Average
+28420,"Kennewick, WA",-0.08,Mixed,Below average
+40900,"Sacramento, CA",-0.08,Mixed,Average
+17140,"Cincinnati, OH",-0.08,Mixed,Average
+48900,"Wilmington, NC",-0.09,Hiring-led,Below average
+24580,"Green Bay, WI",-0.11,Hiring-led,Below average
+19780,"Des Moines, IA",-0.13,Hiring-led,Below average
+41740,"San Diego, CA",-0.15,Mixed,Below average
+36500,"Olympia, WA",-0.17,Mixed,Below average
+41180,"St. Louis, MO",-0.2,Mixed,Below average
+38300,"Pittsburgh, PA",-0.23,Low pressure,Below average
+30700,"Lincoln, NE",-0.24,Hiring-led,Below average
+28940,"Knoxville, TN",-0.25,Hiring-led,Below average
+40060,"Richmond, VA",-0.26,Hiring-led,Below average
+19820,"Detroit, MI",-0.29,Mixed,Below average
+10420,"Akron, OH",-0.31,Low pressure,Below average
+31140,"Louisville/Jefferson County, KY",-0.34,Mixed,Below average
+47260,"Virginia Beach, VA",-0.38,Mixed,Below average
+38900,"Portland, OR",-0.43,Mixed,Below average
+42220,"Santa Rosa, CA",-0.45,Pay-led,Below average
+41620,"Salt Lake City, UT",-0.46,Mixed,Below average
+39340,"Provo, UT",-0.47,Low pressure,Below average
+39740,"Reading, PA",-0.48,Low pressure,Below average
+22660,"Fort Collins, CO",-0.49,Mixed,Below average
+17820,"Colorado Springs, CO",-0.51,Low pressure,Below average
+12580,"Baltimore, MD",-0.52,Mixed,Below average
+29540,"Lancaster, PA",-0.53,Low pressure,Low
+15380,"Buffalo, NY",-0.53,Low pressure,Below average
+38060,"Phoenix, AZ",-0.55,Hiring-led,Low
+25420,"Harrisburg, PA",-0.58,Low pressure,Low
+37980,"Philadelphia, PA",-0.59,Low pressure,Low
+31080,"Los Angeles, CA",-0.59,Mixed,Low
+49180,"Winston, NC",-0.64,Low pressure,Low
+19740,"Denver, CO",-0.65,Mixed,Low
+20500,"Durham, NC",-0.67,Mixed,Low
+41860,"San Francisco, CA",-0.68,Mixed,Low
+14740,"Bremerton, WA",-0.68,Mixed,Low
+14500,"Boulder, CO",-0.69,Mixed,Low
+16300,"Cedar Rapids, IA",-0.71,Hiring-led,Low
+29620,"Lansing, MI",-0.74,Low pressure,Low
+46520,"Urban Honolulu, HI",-0.74,Low pressure,Low
+16980,"Chicago, IL",-0.74,Low pressure,Low
+11540,"Appleton, WI",-0.77,Low pressure,Low
+33100,"Miami, FL",-0.77,Hiring-led,Low
+15980,"Cape Coral, FL",-0.82,Low pressure,Low
+31540,"Madison, WI",-0.84,Low pressure,Low
+35620,"New York, NY",-0.92,Low pressure,Low
+42660,"Seattle, WA",-1.07,Mixed,Low
+10580,"Albany, NY",-1.07,Low pressure,Low
+33460,"Minneapolis, MN",-1.09,Low pressure,Low
+45940,"Trenton, NJ",-1.24,Low pressure,Low
+47900,"Washington, DC",-1.66,Low pressure,Low

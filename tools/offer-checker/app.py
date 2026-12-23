@@ -17,12 +17,16 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from pay_math import (LEVEL_BANDS, PCT_COLS, TITLE_ROLES, band_coverage, industry_note, level_verdict,
-                      md_money, money, ordinal, pay_at, percentile_of, short)
+from urllib.parse import urlencode
+
+from pay_math import (LEVEL_BANDS, PCT_COLS, TITLE_ROLES, band_coverage, comp_note, industry_note,
+                      level_verdict, md_money, money, ordinal, pay_at, percentile_of, search_difficulty, short)
 
 HERE = Path(__file__).parent
 DATA = HERE / "oews_engineering_pay.csv"
 IND_DATA = HERE / "oews_industry_pay.csv"
+PRESSURE = HERE / "metro_pressure.csv"
+APP_URL = "https://engineering-offer-checker.streamlit.app/"
 ACCENT, GREY, BAND = "#1f6feb", "#8c959f", "#1f6feb"
 SMALL_SAMPLE = 300          # below this many workers, BLS estimates are noisier
 REPO = "https://github.com/TylerRyan432/engineering-shortage-analysis"
@@ -52,6 +56,11 @@ def load(version: float = 0.0) -> pd.DataFrame:
 @st.cache_data
 def load_industry(version: float = 0.0) -> pd.DataFrame | None:
     return pd.read_csv(IND_DATA, dtype={"NAICS": str}) if version else None
+
+
+@st.cache_data
+def load_pressure(version: float = 0.0) -> pd.DataFrame | None:
+    return pd.read_csv(PRESSURE, dtype={"AREA": str}) if version else None
 
 
 def months_since_survey(year: int) -> int:
@@ -89,6 +98,7 @@ def rank_label(p, ph):
 # ---------------------------------------------------------------------------
 d = load(stamp(DATA))
 ind = load_industry(stamp(IND_DATA))
+pressure = load_pressure(stamp(PRESSURE))
 year = int(d["YEAR"].max())
 occupations = sorted(d["OCCUPATION"].unique())
 
@@ -154,16 +164,16 @@ with st.expander("Adjust BLS data to today"):
     age = (1 + growth / 100) ** (months / 12)
     st.caption(f"{months} months since May {year}: BLS figures scaled by {age:.3f}.")
 
+qp = {"role": occ, "metro": metro, "salary": str(int(band_lo)), "level": level}
+if title != NO_TITLE:
+    qp["title"] = title
+if occ2:
+    qp["role2"] = occ2
+if industry != ALL_IND:
+    qp["industry"] = industry
+if mode == "Pay band":
+    qp.update({"mode": "band", "salary_max": str(int(band_hi))})
 try:  # keep the URL in sync so the page can be shared
-    qp = {"role": occ, "metro": metro, "salary": str(int(band_lo)), "level": level}
-    if title != NO_TITLE:
-        qp["title"] = title
-    if occ2:
-        qp["role2"] = occ2
-    if industry != ALL_IND:
-        qp["industry"] = industry
-    if mode == "Pay band":
-        qp.update({"mode": "band", "salary_max": str(int(band_hi))})
     st.query_params.clear()
     st.query_params.update(qp)
 except Exception:
@@ -293,6 +303,22 @@ elif is_band and cov["hi_pct"] is not None and cov["hi_pct"] < 50:
 if pd.notna(emp) and emp < SMALL_SAMPLE:
     st.caption(f"⚠️ Only about {emp:,.0f} people work in this role here, so BLS's pay estimates are less precise.")
 
+# ---------- Search difficulty ----------
+difficulty = None
+if metro != "United States":
+    tier = None
+    if pressure is not None:
+        pr = pressure[pressure["AREA"] == str(row["AREA"])]
+        tier = pr["tier"].iloc[0] if len(pr) else None
+    p_top, ph_top = percentile_of(band_hi, row, factor)
+    difficulty = search_difficulty(emp, p_top, ph_top, tier)
+    icon = {"Hard": "🔴", "Moderate": "🟠", "Easier": "🟢"}[difficulty["label"]]
+    st.markdown(f"#### Search difficulty: {icon} {difficulty['label']}")
+    st.markdown("\n".join(f"- {'**' if p else ''}{t}{'**' if p else ''}" for p, t in difficulty["reasons"]))
+    st.caption("A rule of thumb from public data (talent pool, pay position, local market pressure), scored 0–7, with pay weighted most. "
+               "It can't see niche requirements such as clearances, ITAR, specific software or licensure, "
+               "which usually make a search harder.")
+
 # ---------- Pay range chart ----------
 pts = pd.DataFrame([{"Percentile": "Median" if p == 50 else f"{ordinal(p)}", "Pay": row[c] * factor}
                     for c, p in PCT_COLS.items() if pd.notna(row[c])])
@@ -324,6 +350,24 @@ chart = alt.layer(*layers).properties(height=150, padding={"top": 28, "left": 10
 show(st.altair_chart, chart)
 if level_band:
     st.caption("Shaded: the typical range for the selected experience level.")
+
+# ---------- Copy-ready summary ----------
+st.markdown("#### Copy-ready summary")
+second = None
+if occ2 and area_row(occ2) is not None:
+    r2, f2 = area_row(occ2), age * (premium_for(occ2) or 1.0)
+    second = {"role": occ2, "cov": band_coverage(band_lo, band_hi, r2, f2), "median": pay_at(50, r2, f2)}
+note = comp_note(
+    title="" if title == NO_TITLE else title, role=occ, place=short(metro) if metro != "United States" else "United States",
+    pay_txt=f"{money(band_lo)}–{money(band_hi)}" if is_band else money(offer), is_band=is_band, cov=cov,
+    median=median, ind_label=ind_label, second=second,
+    to_median=(median - band_hi) if band_hi < median else None, difficulty=difficulty, year=year,
+    link=APP_URL + "?" + urlencode(qp))
+try:
+    st.code(note, language=None, wrap_lines=True)
+except TypeError:
+    st.code(note, language=None)
+st.caption("Use the copy icon at the top right of the box, then paste into an email. Edit freely.")
 
 # ---------- Same offer, other markets ----------
 st.markdown("#### Same pay, other metros")

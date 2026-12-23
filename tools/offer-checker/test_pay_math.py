@@ -100,3 +100,34 @@ def test_band_span_wording():
     assert band_coverage(50_000, 120_000, ROW)["span"] == "runs from below the 10th to the 75th percentile"
     assert band_coverage(75_000, 95_000, ROW)["span"] == "runs from the 25th to the 50th percentile"
     assert band_coverage(40_000, 55_000, ROW)["span"] == "sits entirely below the 10th percentile"
+
+
+# ---------- search difficulty and comp note ----------
+from pay_math import comp_note, search_difficulty  # noqa: E402
+
+
+def test_difficulty_extremes():
+    hard = search_difficulty(600, None, "below the 10th percentile", "High")
+    assert hard["score"] == 7 and hard["label"] == "Hard"
+    easy = search_difficulty(20_000, 70, "at the 70th percentile", "Low")
+    assert easy["score"] == 0 and easy["label"] == "Easier"
+
+
+def test_difficulty_middle_and_missing():
+    d = search_difficulty(3_000, 40, "at the 40th percentile", None)
+    assert d["score"] == 3 and d["label"] == "Moderate"
+    big_pool_low_pay = search_difficulty(20_000, 20, "at the 20th percentile", "Low")
+    assert big_pool_low_pay["label"] == "Moderate"   # low pay alone still makes a search harder
+    assert "not rated" in d["reasons"][2][1]
+
+
+def test_comp_note_contents():
+    cov = band_coverage(75_000, 120_000, ROW)
+    note = comp_note(title="Test engineer", role="Mechanical engineers", place="Phoenix, AZ",
+                     pay_txt="$75,000–$120,000", is_band=True, cov=cov, median=95_000,
+                     to_median=None, difficulty=search_difficulty(3_000, 75, "", "Above average"),
+                     year=2025, link="https://example.com/x")
+    assert "Market check: Test engineer, Phoenix, AZ" in note
+    assert "runs from the 25th to the 75th percentile for mechanical engineers locally" in note
+    assert "Search difficulty: Moderate (mid-sized talent pool" in note
+    assert note.endswith("Full check: https://example.com/x") and "\\$" not in note
