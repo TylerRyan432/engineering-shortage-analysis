@@ -19,6 +19,12 @@ import streamlit as st
 
 from urllib.parse import urlencode
 
+import importlib
+
+import pay_math
+
+importlib.reload(pay_math)  # the hosted app can keep an old copy in memory after an update
+
 from pay_math import (LEVEL_BANDS, PCT_COLS, TITLE_ROLES, band_coverage, comp_note, competitor_view, industry_note,
                       level_verdict, md_money, money, ordinal, pay_at, percentile_of, search_difficulty, short)
 
