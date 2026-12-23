@@ -147,4 +147,4 @@ def test_competitor_view_and_note():
     note = comp_note(title="", role="Mechanical engineers", place="Austin, TX", pay_txt="$95,000",
                      is_band=False, cov=band_coverage(95_000, 95_000, ROW), median=95_000, competitors=v)
     assert "include B Co ($130,000 median), C Co ($120,000 median), A Co ($100,000 median); " \
-           "about 50% of those filings commit more than $95,000." in note
+           "about 50% of filings commit more than $95,000." in note

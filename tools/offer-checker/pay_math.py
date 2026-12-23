@@ -210,7 +210,8 @@ def search_difficulty(pool: float | None, top_pct: float | None, top_phrase: str
 def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool, cov: dict,
               median: float, ind_label: str = "", second: dict | None = None,
               to_median: float | None = None, difficulty: dict | None = None,
-              year: int = 0, link: str = "", competitors: dict | None = None) -> str:
+              year: int = 0, link: str = "", competitors: dict | None = None,
+              published_median: float | None = None) -> str:
     """Plain-text summary to paste into a client email. Amounts are plain $ (not markdown)."""
     head = f"Market check: {title}, {place}" if title else f"Market check: {role}, {place}"
     where = "nationally" if place == "United States" else "locally"
@@ -218,7 +219,9 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
     pos = cov["span"] if is_band else f"lands {cov['hi_phrase']}"
     lines = [head, "",
              f"- {what} {pay_txt} {pos} for {role.lower()}{ind_label} {where} "
-             f"(median about {money(median)})."]
+             f"(median about {money(median)} today"
+             + (f"; BLS published {money(published_median)} for May {year}" if published_median else "")
+             + ")."]
     if second:
         s_pos = second["cov"]["span"] if is_band else f"lands {second['cov']['hi_phrase']}"
         lines.append(f"- Measured against {second['role'].lower()}, the same pay {s_pos} "
@@ -231,14 +234,16 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
         if c.get("share_above") is not None:
             above = "over 90%" if c["share_above"] >= 95 else "under 10%" if c["share_above"] <= 5 \
                 else f"about {c['share_above']:.0f}%"
-            share = f"; {above} of those filings commit more than {money(c['top'])}"
-        lines.append(f"- Employers filing H-1B visas for this role {c['scope']} ({c['period']}) include "
+            share = f"; {above} of filings commit more than {money(c['top'])}"
+        lines.append(f"- Recent H-1B wage filings for this role {c['scope']} ({c['period']}) include "
                      f"{', '.join(c['names'])}{share}.")
     if difficulty:
         why = "; ".join(r[2] for r in difficulty["reasons"] if r[0] > 0) or "no major flags"
         lines.append(f"- Search difficulty: {difficulty['label']} ({why}).")
-    lines += ["", f"Source: BLS Occupational Employment and Wage Statistics, May {year}, aged to today. "
-                  "Base pay only, all experience levels."]
+    lines += ["", f"Source: BLS Occupational Employment and Wage Statistics, May {year}, aged to today "
+                  "(an estimate). "
+                  "Covers wages and incentive pay (not overtime, signing or year-end bonuses, equity or "
+                  "benefits) for all experience levels."]
     if link:
         lines.append(f"Full check: {link}")
     return "\n".join(lines)

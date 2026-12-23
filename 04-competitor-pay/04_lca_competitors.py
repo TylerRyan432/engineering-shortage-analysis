@@ -72,6 +72,18 @@ STATES = {
     "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
     "PR": "Puerto Rico",
 }
+# Staffing, outsourcing and IT-services firms that file for engineers placed at client sites.
+# Name-based, so it is a best effort: it flags the well-known filers, not every staffing firm.
+STAFFING = re.compile(r"\b(?:" + "|".join([
+    "INFOSYS", "TATA CONSULTANCY", "COGNIZANT", "WIPRO", "HCL", "L T TECHNOLOGY", "LARSEN", "TECH MAHINDRA",
+    "CAPGEMINI", "ACCENTURE", "INTELLECTT", "MPHASIS", "LTIMINDTREE", "MINDTREE", "QUEST GLOBAL", "CYIENT",
+    "KPIT", "AKKODIS", "ALTEN", "BELCAN", "AEROTEK", "ACTALENT", "KFORCE", "RANDSTAD", "MANPOWER", "EXPERIS",
+    "ADECCO", "KELLY SERVICES", "ROBERT HALF", "TEKSYSTEMS", "INSIGHT GLOBAL", "HEXAWARE", "BIRLASOFT",
+    "NTT DATA", "UST GLOBAL", "VIRTUSA", "MASTECH", "SYNTEL", "ZENSAR", "PERSISTENT SYSTEMS", "EPAM",
+    "GLOBANT", "IGATE", "TATA TECHNOLOGIES", "TATA ELXSI", "LTTS", "QUALITEST", "YASH TECHNOLOGIES",
+    "SONATA SOFTWARE", "COFORGE", "NIIT", "SASKEN", "TECHNOSOFT", "STAFFING", "PEOPLE TECH",
+]) + r")\b")
+
 SUFFIXES = r"\b(INC|INCORPORATED|LLC|L L C|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|LP|LLP|PLLC|PC|PA|THE|USA|US|NA|DBA)\b"
 
 
@@ -205,6 +217,7 @@ def clean(df: pd.DataFrame, zip_geo: pd.DataFrame, county_geo: pd.DataFrame) -> 
     df = df[df["WAGE"].between(30_000, 1_000_000)]
     df["EMP_KEY"] = df["EMPLOYER_NAME"].map(employer_key)
     df = df[df["EMP_KEY"] != ""]
+    df["STAFFING"] = df["EMP_KEY"].str.contains(STAFFING)
     df["STATE_NAME"] = df["WORKSITE_STATE"].astype(str).str.strip().str.upper().map(STATES)
     df["COUNTY_KEY"] = df["WORKSITE_COUNTY"].map(norm_county)
     df["ZIP5"] = df["WORKSITE_POSTAL_CODE"].astype(str).str.extract(r"(\d{3,5})", expand=False).str.zfill(5)
@@ -225,12 +238,13 @@ def summarize(df: pd.DataFrame, period: str) -> pd.DataFrame:
         WAGE_MAX=("WAGE", "max"),
         TOP_TITLE=("JOB_TITLE", lambda x: x.astype(str).str.strip().str.title().mode().iat[0]),
     )
+    spec["STAFFING"] = ("STAFFING", "max")
     local = df.dropna(subset=["AREA"]).groupby(["AREA", "OCC_CODE", "EMP_KEY"]).agg(**spec).reset_index()
     nat = df.groupby(["OCC_CODE", "EMP_KEY"]).agg(**spec).reset_index().assign(AREA="99")
     out = pd.concat([nat, local], ignore_index=True)
     out["OCCUPATION"] = out["OCC_CODE"].map(OCCUPATIONS)
     out["PERIOD"] = period
-    cols = ["AREA", "OCC_CODE", "OCCUPATION", "EMPLOYER", "FILINGS", "WAGE_MEDIAN", "WAGE_MIN",
+    cols = ["AREA", "OCC_CODE", "OCCUPATION", "EMPLOYER", "STAFFING", "FILINGS", "WAGE_MEDIAN", "WAGE_MIN",
             "WAGE_MAX", "TOP_TITLE", "PERIOD"]
     return out[cols].sort_values(["AREA", "OCC_CODE", "FILINGS"], ascending=[True, True, False])
 
@@ -241,9 +255,12 @@ def distribution(df: pd.DataFrame, period: str) -> pd.DataFrame:
                 A_PCT10=("WAGE", lambda x: x.quantile(0.10)), A_PCT25=("WAGE", lambda x: x.quantile(0.25)),
                 A_MEDIAN=("WAGE", "median"), A_PCT75=("WAGE", lambda x: x.quantile(0.75)),
                 A_PCT90=("WAGE", lambda x: x.quantile(0.90)))
-    local = df.dropna(subset=["AREA"]).groupby(["AREA", "OCC_CODE"]).agg(**spec).reset_index()
-    nat = df.groupby("OCC_CODE").agg(**spec).reset_index().assign(AREA="99")
-    out = pd.concat([nat, local], ignore_index=True)
+    parts = []
+    for scope, sub in (("all", df), ("direct", df[~df["STAFFING"]])):   # direct = staffing firms excluded
+        local = sub.dropna(subset=["AREA"]).groupby(["AREA", "OCC_CODE"]).agg(**spec).reset_index()
+        nat = sub.groupby("OCC_CODE").agg(**spec).reset_index().assign(AREA="99")
+        parts.append(pd.concat([nat, local], ignore_index=True).assign(SCOPE=scope))
+    out = pd.concat(parts, ignore_index=True)
     out["OCCUPATION"] = out["OCC_CODE"].map(OCCUPATIONS)
     out["PERIOD"] = period
     return out
@@ -280,6 +297,7 @@ def main():
     raw = read_lca(path)
     print("3/4 Cleaning")
     df = clean(raw, zip_geo, county_geo)
+    print(f"  {df['STAFFING'].mean():.0%} of filings are from staffing or IT-services firms (name-based flag)")
     print("4/4 Summarizing")
     summary = summarize(df, period)
     summary.to_csv(TOOL / "competitor_pay.csv", index=False)

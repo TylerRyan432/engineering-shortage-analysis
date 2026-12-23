@@ -167,10 +167,11 @@ else:
     band_lo = band_hi = offer
 is_band = mode == "Pay band" and band_lo != band_hi
 levels = list(LEVEL_BANDS)
-level = col_b.selectbox("Experience level", levels,
+level = col_b.selectbox("Seniority benchmark (rule of thumb)", levels,
                         index=levels.index(param("level", levels[0])) if param("level", levels[0]) in levels else 0,
-                        help="Optional. BLS pools all experience levels; this compares the offer with the "
-                             "percentile band a competitive offer typically targets at each level.")
+                        help="Optional. BLS does not publish pay by experience level. This compares the offer "
+                             "with an assumed percentile band for each level (entry 10th–25th, intermediate "
+                             "25th–50th, senior 50th–75th, lead 75th–90th). A rule of thumb, not BLS data.")
 
 with st.expander("Adjust BLS data to today"):
     months = months_since_survey(year)
@@ -189,6 +190,8 @@ if industry != ALL_IND:
     qp["industry"] = industry
 if mode == "Pay band":
     qp.update({"mode": "band", "salary_max": str(int(band_hi))})
+if not st.session_state.get("_hide_staff", True):
+    qp["staffing"] = "show"
 try:  # keep the URL in sync so the page can be shared
     st.query_params.clear()
     st.query_params.update(qp)
@@ -263,6 +266,14 @@ else:
     pct, phrase = percentile_of(offer, row, factor)
     st.subheader(f"This offer is {phrase} for {occ.lower()}{ind_label} {place}.")
 
+evidence = ["percentile **calculated** from BLS's published 10th–90th percentiles",
+            f"aged to today at {growth:.1f}% a year (**modeled**)" if age > 1 else "BLS figures **as published**"]
+if prem is not None:
+    evidence.append("industry adjustment (**modeled**)")
+if LEVEL_BANDS[level]:
+    evidence.append("seniority range (**rule of thumb**)")
+st.caption("Evidence: " + " · ".join(evidence) + ". Details under *How this is calculated*.")
+
 if industry != ALL_IND:
     if prem is None:
         st.caption(f"BLS has no national pay figure for {occ.lower()} in this industry, so no industry "
@@ -285,6 +296,10 @@ c2.metric("National median" if metro == "United States" else "Local median", mon
 top = band_hi
 c2.caption(f"{'Band top' if is_band else 'Offer'} is {abs(top / median - 1) * 100:.1f}% "
            f"{'above' if top >= median else 'below'} the median")
+published = f"BLS published, May {year}: {money(row['A_MEDIAN'])}"
+if prem is not None:
+    published += f"; before industry adjustment: {money(row['A_MEDIAN'] * age)}"
+c2.caption(published)
 emp = row["TOT_EMP"]
 c3.metric("Employed nationally" if metro == "United States" else "Employed in this metro",
           f"{emp:,.0f}" if pd.notna(emp) else "n/a")
@@ -298,15 +313,15 @@ if level_band:
     v_hi, v_lo = level_verdict(p_hi, ph_hi, level_band), level_verdict(p_lo, ph_lo, level_band)
     if v_hi == "below":
         what = "The top of the band is" if is_band else "This offer is"
-        st.warning(f"**{what} below the typical range for this level:** {rng}. Reaching {md_money(lo_pay)} "
+        st.warning(f"**{what} below the assumed range for this level:** {rng}. Reaching {md_money(lo_pay)} "
                    f"(+{md_money(lo_pay - band_hi)}) gets to the bottom of it.")
     elif v_lo == "above":
-        st.info(f"**{'The whole band is' if is_band else 'This offer is'} above the typical range for this level:** {rng}.")
+        st.info(f"**{'The whole band is' if is_band else 'This offer is'} above the assumed range for this level:** {rng}.")
     elif is_band and v_lo == "below":
-        st.success(f"**The upper part of the band reaches the typical range for this level:** {rng}. "
+        st.success(f"**The upper part of the band reaches the assumed range for this level:** {rng}. "
                    "Offers near the bottom of the band would be light for this level.")
     else:
-        st.success(f"**Within the typical range for this level:** {rng}.")
+        st.success(f"**Within the assumed range for this level:** {rng}.")
 elif not is_band and cov["hi_pct"] is not None and cov["hi_pct"] < 50:
     st.info(f"To reach the median: **{md_money(median)}** (+{md_money(median - offer)}). "
             f"75th percentile: **{md_money(pay_at(75, row, factor))}**.")
@@ -365,22 +380,33 @@ else:
 chart = alt.layer(*layers).properties(height=150, padding={"top": 28, "left": 10, "right": 20, "bottom": 5})
 show(st.altair_chart, chart)
 if level_band:
-    st.caption("Shaded: the typical range for the selected experience level.")
+    st.caption("Shaded: the assumed range for the selected seniority (rule of thumb, not BLS data).")
 
-# ---------- Who else is hiring this role (H-1B wage filings) ----------
+# ---------- Recent employer wage filings (H-1B) ----------
 comp_for_note = None
 if competitors is not None:
     c_emp, c_dist = competitors
+    where = "nationally" if metro == "United States" else place
+    st.markdown(f"#### Recent employer wage filings: {occ.lower()} {where}")
+    hide_staff = st.checkbox("Hide staffing and IT-services firms", value=param("staffing", "hide") == "hide",
+                             help="Firms such as Infosys, HCL or L&T often file for engineers they place at client "
+                                  "sites, so they are not direct competitors for a hire. Flagged by name, so a few "
+                                  "may slip through.", key="_hide_staff")
+
     def comp_slice(area):
-        return (c_emp[(c_emp["AREA"] == area) & (c_emp["OCCUPATION"] == occ)],
-                c_dist[(c_dist["AREA"] == area) & (c_dist["OCCUPATION"] == occ)])
+        e = c_emp[(c_emp["AREA"] == area) & (c_emp["OCCUPATION"] == occ)]
+        if hide_staff:
+            e = e[~e["STAFFING"].astype(bool)]
+        d_ = c_dist[(c_dist["AREA"] == area) & (c_dist["OCCUPATION"] == occ)
+                    & (c_dist["SCOPE"] == ("direct" if hide_staff else "all"))]
+        return e, d_
+
     area_code = "99" if metro == "United States" else str(row["AREA"])
     e_rows, d_rows = comp_slice(area_code)
-    scope, where = ("nationally", "nationally") if metro == "United States" else ("locally", place)
-    st.markdown(f"#### Who else is hiring {occ.lower()} {where}")
+    scope = "nationally" if metro == "United States" else "locally"
     if metro != "United States" and e_rows["FILINGS"].sum() < 5:
         n_local = int(e_rows["FILINGS"].sum())
-        st.caption(("No" if n_local == 0 else f"Only {n_local}") + " H-1B filings for this role here, "
+        st.caption(("No" if n_local == 0 else f"Only {n_local}") + " filings for this role here, "
                    "too few to quote. Showing national filings instead.")
         e_rows, d_rows = comp_slice("99")
         scope = "nationally"
@@ -388,28 +414,39 @@ if competitors is not None:
         period = e_rows["PERIOD"].iat[0]
         view = competitor_view(e_rows, d_rows.iloc[0] if len(d_rows) else None, band_hi)
         what = "the top of the band" if is_band else "this offer"
-        msg = f"{view['employers']:,} employers filed {view['filings']:,} H-1B applications for this role {scope} ({period})."
+        msg = (f"{view['employers']:,} employers filed {view['filings']:,} H-1B wage filings for this role {scope} "
+               f"({period}).")
         if view["share_above"] is not None:
-            msg += f" **About {view['share_above']:.0f}% of those filings commit more than {what}** ({md_money(band_hi)})."
+            msg += f" **About {view['share_above']:.0f}% commit more than {what}** ({md_money(band_hi)})."
         st.markdown(msg)
-        if view["filings"] < 20:
-            st.caption(f"⚠️ Only {view['filings']} filings: treat these as examples of what specific employers "
-                       "offered, not a market rate.")
         top = e_rows.sort_values("FILINGS", ascending=False).head(10)
-        show(st.dataframe, pd.DataFrame({
-            "Employer": top["EMPLOYER"],
-            "Filings": top["FILINGS"].astype(int),
-            "Median offered": [money(x) for x in top["WAGE_MEDIAN"]],
-            "Range": [f"{money(a)}–{money(b)}" for a, b in zip(top["WAGE_MIN"], top["WAGE_MAX"])],
-            "Typical title": top["TOP_TITLE"],
-        }), hide_index=True)
-        st.caption("From U.S. Department of Labor H-1B wage filings (LCA disclosure data): the wage each employer "
-                   "committed to pay. Only visa-sponsoring employers appear, so defense and ITAR-restricted "
-                   "employers are under-represented, and a filer can be a staffing firm. Not adjusted for industry.")
+        lead_share = top["FILINGS"].iat[0] / view["filings"]
+        warn = []
+        if view["filings"] < 20:
+            warn.append(f"only {view['filings']} filings, so treat these as examples of what specific employers "
+                        "offered, not a market rate")
+        if view["employers"] > 1 and lead_share > 0.25:
+            warn.append(f"{top['EMPLOYER'].iat[0]} accounts for {lead_share:.0%} of filings, so one employer "
+                        "shapes these figures")
+        if warn:
+            st.caption("⚠️ " + "; ".join(w[0].upper() + w[1:] for w in warn) + ".")
+        table = {"Employer": top["EMPLOYER"],
+                 "Filings": top["FILINGS"].astype(int),
+                 "Median filed wage": [money(x) for x in top["WAGE_MEDIAN"]],
+                 "Range": [f"{money(a)}–{money(b)}" for a, b in zip(top["WAGE_MIN"], top["WAGE_MAX"])],
+                 "Typical title": top["TOP_TITLE"]}
+        if not hide_staff:
+            table["Type"] = ["Staffing / IT services" if f else "Direct employer" for f in top["STAFFING"].astype(bool)]
+        show(st.dataframe, pd.DataFrame(table), hide_index=True)
+        st.caption("Source: U.S. Department of Labor H-1B wage filings (LCA disclosure data). Each is the wage an "
+                   "employer committed to pay a visa worker. These are filings, not open jobs or completed hires. "
+                   "Only visa-sponsoring employers appear, so defense and ITAR-restricted employers are "
+                   "under-represented, and seniority varies within each employer's filings. Not adjusted for "
+                   "industry or to today.")
         if view["filings"] >= 5:
             comp_for_note = {**view, "scope": scope, "period": period, "top": band_hi}
     else:
-        st.caption("No H-1B filings for this role here.")
+        st.caption("No filings for this role here.")
 
 # ---------- Copy-ready summary ----------
 st.markdown("#### Copy-ready summary")
@@ -417,7 +454,7 @@ second = None
 if occ2 and area_row(occ2) is not None:
     r2, f2 = area_row(occ2), age * (premium_for(occ2) or 1.0)
     second = {"role": occ2, "cov": band_coverage(band_lo, band_hi, r2, f2), "median": pay_at(50, r2, f2)}
-note = comp_note(
+note = comp_note(published_median=float(row["A_MEDIAN"]), 
     title="" if title == NO_TITLE else title, role=occ, place=short(metro) if metro != "United States" else "United States",
     pay_txt=f"{money(band_lo)}–{money(band_hi)}" if is_band else money(offer), is_band=is_band, cov=cov,
     median=median, ind_label=ind_label, second=second,
@@ -483,10 +520,11 @@ with st.expander("How this is calculated"):
 - **Industry adjustment:** BLS publishes pay by industry (4-digit NAICS) nationally only. The app scales the local
   distribution by the industry's national median for the role divided by the all-industry median. That assumes
   the industry gap is similar everywhere, so treat it as an estimate.
-- **Experience levels:** OEWS pools all experience levels. The level bands (entry 10th–25th, intermediate
-  25th–50th, senior 50th–75th, lead 75th–90th) are a rule of thumb, not BLS data.
+- **Seniority benchmark (rule of thumb, not BLS data):** OEWS pools all experience levels, and BLS does not
+  publish pay by years of experience. The bands (entry 10th–25th, intermediate 25th–50th, senior 50th–75th,
+  lead 75th–90th) are an assumption. Specialty, clearance and licensure can move a candidate well outside them.
 - **Aging:** figures are scaled to today at the growth rate you choose (default 3.5% a year).
-- **Base pay only:** OEWS covers wages and salaries, excluding bonuses, benefits and equity.
+- **What BLS counts as pay:** base wages plus incentive pay such as production bonuses and commissions. It excludes overtime, nonproduction bonuses (such as year-end or signing bonuses), equity and employer-paid benefits.
 - **Not advice:** a quick market check, not a compensation study. Licensure (PE), clearances and niche
   specialties can move pay well outside these ranges.
 

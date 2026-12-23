@@ -4,7 +4,7 @@
 
 **Data:** U.S. Department of Labor, Office of Foreign Labor Certification, Labor Condition Application (LCA) disclosure data: the public record of H-1B, H-1B1 and E-3 filings. Each certified filing names the employer, job title, occupation (SOC code), worksite and the wage the employer commits to pay. Worksites are placed in metro areas by ZIP code (Census ZIP-to-county file, then the 2023 CBSA delineation list), because DOL often leaves the county blank.
 
-**Method:** keep certified, full-time filings in the 12 engineering occupations the [Offer Checker](../tools/offer-checker/) covers; convert hourly, weekly and monthly wages to annual; group employer name variants ("Tesla, Inc." and "TESLA INC"); and summarize filings and offered pay by employer, occupation and metro.
+**Method:** keep certified, full-time filings in the 12 engineering occupations the [Offer Checker](../tools/offer-checker/) covers; convert hourly, weekly and monthly wages to annual; group employer name variants ("Tesla, Inc." and "TESLA INC"); flag staffing and IT-services filers by name (about 3% of engineering filings), so the app can exclude them; and summarize filings and offered pay by employer, occupation and metro.
 
 **Finding (FY2026, 9,039 certified full-time engineering filings from about 3,100 employers):**
 - **Visa-sponsoring employers commit above the BLS median.** The median committed wage is 14% above the BLS national median for mechanical engineers ($119k vs $104k), 16% for industrial, 9% for electrical and 6% for civil. BLS figures are for May 2025, so roughly 4–5 points of each gap is timing; the rest is a real premium, consistent with these employers being large, high-paying firms in high-cost metros.
@@ -17,7 +17,7 @@
 ## Limits
 - **Only visa-sponsoring employers appear.** Defense primes and ITAR-restricted employers rarely sponsor, so aerospace and defense pay is under-represented; A/E firms, semiconductors, automotive and utilities are better covered.
 - **The filer can be a staffing firm** rather than the company where the engineer works.
-- **The wage is a committed minimum** ("wage rate from"), base pay only. Employers must pay at least the prevailing wage, so filings tend to sit near or above the local market.
+- **The wage is a committed minimum** ("wage rate from"), excluding bonuses, equity and benefits. Employers must pay at least the prevailing wage, so filings tend to sit near or above the local market.
 - **Filings are not hires.** One filing can cover a renewal or a transfer, and some never become a job.
 
 ## Run
