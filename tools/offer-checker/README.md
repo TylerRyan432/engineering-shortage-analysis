@@ -14,6 +14,8 @@ A decision-support tool for engineering searches, built on public data. Set up t
 | **Employers** | DOL H-1B wage filings by employer for the role and metro, with staffing-firm filter, title filter, minimum filings, sample-size and concentration warnings, and CSV download |
 | **Scenarios** | Save up to four versions of a requisition (pay, expected salary, location, work arrangement, relocation, experience) and compare positioning, constraints and sourcing options side by side |
 | **Tools** | Candidate raise calculator (uses compensation expectations where pay-history questions are barred), contract rate to annual salary, and relocation pay comparison between metros |
+| **Client briefing** (view switch at the top of the sidebar) | A clean, presentation-ready page for screen-sharing with a hiring manager: key numbers, chart, what the data shows, principal constraints, recommended actions, where to source (respecting the work and relocation policy), employer filings and sources. No analysis controls |
+| **Exports** | PDF market assessment (one to two pages: key numbers, pay chart, findings, constraints, actions, sourcing, filings, sources and qualifications), key-metrics CSV, table CSVs, copy-ready summary and shareable link |
 | **Methodology** | Sources and vintages, evidence labels, calculation methods and industry pay table |
 
 Covers 12 engineering and related occupations across 388 metros plus national: civil, mechanical, electrical, electronics, industrial, environmental and aerospace engineers; engineers (all other); architectural & engineering managers; civil engineering technologists; and architectural/civil and mechanical drafters.

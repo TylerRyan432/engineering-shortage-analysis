@@ -29,6 +29,14 @@ from pay_math import (INSUFFICIENT, LEVEL_BANDS, NOT_SPECIFIED, PCT_COLS, POTENT
                       relocation_equivalent, requisition_flags, search_difficulty, short, sourcing_strategy,
                       switching_target)
 
+try:
+    import report
+
+    importlib.reload(report)
+    HAS_PDF = True
+except Exception:          # fpdf2 not installed locally: the app still runs, without the PDF button
+    HAS_PDF = False
+
 HERE = Path(__file__).parent
 DATA = HERE / "oews_engineering_pay.csv"
 IND_DATA = HERE / "oews_industry_pay.csv"
@@ -152,6 +160,9 @@ occupations = sorted(d["OCCUPATION"].unique())
 # Sidebar: search setup (every tab reads from here)
 # ---------------------------------------------------------------------------
 sb = st.sidebar
+VIEWS = ["Consultant workspace", "Client briefing"]
+view = sb.radio("View", VIEWS, index=1 if param("view", "") == "briefing" else 0, horizontal=True,
+                help="Client briefing is a clean, presentation-ready page without the analysis controls.")
 sb.markdown("### Search setup")
 if sb.button("Reset all inputs", help="Clear every input and start a new search."):
     st.query_params.clear()
@@ -252,6 +263,8 @@ if expected:
     qp["exp"] = str(int(expected))
 if not hide_staff:
     qp["staffing"] = "show"
+if view == "Client briefing":
+    qp["view"] = "briefing"
 try:
     st.query_params.clear()
     st.query_params.update(qp)
@@ -375,8 +388,248 @@ def chart(r: pd.Series, f: float) -> alt.LayerChart:
 
 
 # ---------------------------------------------------------------------------
+# Shared text and data (the workspace, the client briefing and the PDF all use these)
+# ---------------------------------------------------------------------------
+def build_interpretation() -> tuple[str, str, list[str]]:
+    if is_band:
+        p1 = f"The band of {md_money(band_lo)}–{md_money(band_hi)} {cov['span']} for {occ.lower()} {place}."
+        if expected:
+            p1 += (f" The expected hiring salary of {md_money(expected)} lands {exp_cov[1]}, which is the figure "
+                   "candidates will weigh.")
+    else:
+        p1 = f"An offer of {md_money(offer)} lands {cov['hi_phrase']} for {occ.lower()} {place}."
+        if expected and expected != offer:
+            p1 += f" The expected hiring salary of {md_money(expected)} lands {exp_cov[1]}."
+    p1 += f" Market positioning: **{pos.lower()}** (median about {md_money(median)})."
+    if not req_entered:
+        p2 = "No requisition details entered yet."
+    elif real_flags:
+        n_sig = sum(f["level"] == SIGNIFICANT for f in real_flags)
+        n_pot = len(real_flags) - n_sig
+        p2 = (f"{n_sig} significant and {n_pot} potential constraint{'s' if n_pot != 1 else ''} flagged: "
+              + "; ".join(f["issue"][0].lower() + f["issue"][1:] for f in real_flags[:4]) + ".")
+    else:
+        p2 = "No material constraint identified from the requirements entered."
+    actions = [f["action"] for f in real_flags[:3]]
+    if occ2:
+        r2 = area_row(occ2)
+        if r2 is not None:
+            m2 = pay_at(50, r2, age * (premium_for(occ2) or 1.0))
+            actions.append(f"Confirm whether the role needs {occ.lower()} specifically or would accept "
+                           f"{occ2.lower()} (median about {md_money(m2)}), a different pay market.")
+    if pos in ("Well below market", "Below market median") and not real_flags:
+        actions.append("Ask how much flexibility exists above the posted figure before the search starts.")
+    if not actions:
+        actions.append("Pay looks workable; confirm the must-haves and the interview timeline.")
+    return p1, p2, actions
+
+
+p1, p2, actions = build_interpretation()
+evid = ["percentiles **calculated** from BLS's published 10th–90th percentiles",
+        f"aged to today at {growth:.1f}% a year (**modeled**)" if age > 1 else "BLS figures **as published**"]
+if prem is not None:
+    evid.append("industry adjustment (**modeled**)")
+if level_band:
+    evid.append("seniority range (**rule of thumb**)")
+evidence_txt = ("Evidence: " + " · ".join(evid) + ". This describes the market; it does not predict how long the "
+                "search will take or who will accept.")
+
+
+def employer_data() -> dict | None:
+    if competitors is None:
+        return None
+    c_emp, c_dist = competitors
+
+    def comp_slice(area):
+        e = c_emp[(c_emp["AREA"] == area) & (c_emp["OCCUPATION"] == occ)]
+        if hide_staff:
+            e = e[~e["STAFFING"].astype(bool)]
+        dd = c_dist[(c_dist["AREA"] == area) & (c_dist["OCCUPATION"] == occ)
+                    & (c_dist["SCOPE"] == ("direct" if hide_staff else "all"))]
+        return e, dd
+
+    e_rows, d_rows = comp_slice("99" if metro == "United States" else str(row["AREA"]))
+    scope, fallback = ("nationally" if metro == "United States" else "locally"), None
+    if metro != "United States" and e_rows["FILINGS"].sum() < 5:
+        n_local = int(e_rows["FILINGS"].sum())
+        fallback = (("No" if n_local == 0 else f"Only {n_local}") + " filings for this role here, too few to quote. "
+                    "Showing national filings instead.")
+        e_rows, d_rows = comp_slice("99")
+        scope = "nationally"
+    if not len(e_rows):
+        return {"rows": e_rows, "view": None, "fallback": fallback}
+    view_ = competitor_view(e_rows, d_rows.iloc[0] if len(d_rows) else None, ref_pay)
+    return {"rows": e_rows, "view": view_, "scope": scope, "period": e_rows["PERIOD"].iat[0], "fallback": fallback}
+
+
+comp = employer_data()
+visa_context = citizenship == "Required" or export_control == "Applies"
+comp_for_note, employer_line = None, None
+if comp and comp["view"] and comp["view"]["filings"] >= 5 and not visa_context:
+    comp_for_note = {**comp["view"], "scope": comp["scope"], "period": comp["period"], "top": ref_pay}
+    v_ = comp["view"]
+    employer_line = (f"{v_['employers']:,} employers filed {v_['filings']:,} H-1B wage filings for this role "
+                     f"{comp['scope']} ({comp['period']}), including " + ", ".join(v_["names"]) + ".")
+    if v_["share_above"] is not None:
+        employer_line += f" About {v_['share_above']:.0f}% commit more than {money(ref_pay)}."
+    employer_line += " These are wage filings for visa workers, not open jobs or hires."
+    if v_["filings"] < 20:
+        employer_line += " Small sample: treat these as examples of specific employers' offers, not a market rate."
+
+
+def briefing_sourcing() -> dict | None:
+    if metro == "United States":
+        return None
+    if work in ("On-site", "Hybrid") and relocation == "Not offered":
+        return {"note": f"The role is {work.lower()} and relocation is not offered, so sourcing is local: about "
+                        f"{emp:,.0f} people hold this role in {where}.", "rows": []}
+    if work == "Remote":
+        note = "The role is remote. Markets ranked by pay position and depth of talent."
+    elif relocation == "Offered":
+        note = "Relocation is offered. Markets ranked by pay position and depth of talent."
+    else:
+        note = ("Relocation and remote policy not specified; these markets apply if either is possible. Ranked by "
+                "pay position and depth of talent.")
+    src = sourcing_table(500, exclude_home=True)
+    if src.empty:
+        return {"note": note, "rows": []}
+    top = src[src["Priority"].isin(["Primary", "Needs a strong pitch"])].head(6)
+    rows = [[r[0], r[1], f"{r[2]:,}", r[4], money(r[5])] for r in top.itertuples(index=False)]
+    return {"note": note, "rows": rows, "table": top}
+
+
+def summary_note() -> str:
+    second = None
+    if occ2 and area_row(occ2) is not None:
+        r2, f2_ = area_row(occ2), age * (premium_for(occ2) or 1.0)
+        second = {"role": occ2, "cov": band_coverage(band_lo, band_hi, r2, f2_), "median": pay_at(50, r2, f2_)}
+    ind_label = "" if prem is None else f" at {industry.split(' (')[0].lower()} employers"
+    return comp_note(
+        published_median=float(row["A_MEDIAN"]), title=role_label if title != NO_TITLE else "", role=occ,
+        place=where, pay_txt=f"{money(band_lo)}–{money(band_hi)}" if is_band else money(offer),
+        is_band=is_band, cov=cov, median=median, ind_label=ind_label, second=second,
+        to_median=(median - ref_pay) if ref_pay < median else None, difficulty=difficulty, year=year,
+        link=share_link, competitors=comp_for_note, flags=flags,
+        expected=(expected, exp_cov[1]) if expected else None)
+
+
+def kpi_items() -> list[tuple[str, str, str]]:
+    return [("Proposed compensation", krange(band_lo, band_hi) if is_band else k(offer),
+             "Pay band" if is_band else "Single salary"),
+            ("Expected hiring salary", k(expected) if expected else "Not set",
+             exp_cov[1].replace("at the ", "") if expected else "Not provided"),
+            ("Market median", k(median), f"BLS published {k(row['A_MEDIAN'])} (May {year})"),
+            ("Market percentile", f"{tight(cov['lo_label'])}–{tight(cov['hi_label'])}" if is_band
+             else tight(cov["hi_label"]), pos),
+            ("Employed in this role", f"{emp:,.0f}" if pd.notna(emp) else "n/a",
+             "Nationally" if metro == "United States" else "In this metro")]
+
+
+def pdf_bytes() -> bytes | None:
+    if not HAS_PDF:
+        return None
+    pts = [("Median" if p == 50 else ordinal(p), row[c] * factor) for c, p in PCT_COLS.items() if pd.notna(row[c])]
+    lr = (pay_at(level_band[0], row, factor), pay_at(level_band[1], row, factor)) if level_band else None
+    srcb = briefing_sourcing()
+    sub = f"{where} · BLS occupation: {occ.lower()}" + (f" · {level.split(' (')[0]} level" if level_band else "")
+    ctx = dict(
+        title=role_label, subtitle=sub, kpis=kpi_items()[:4],
+        points=pts, band_lo=band_lo, band_hi=band_hi, is_band=is_band, expected=expected, level_range=lr,
+        findings=[p1] + ([p2] if req_entered else []),
+        flags=[(f["level"], f["issue"], f["action"]) for f in real_flags],
+        no_flags_text=("No material constraint identified from the requirements entered." if req_entered else
+                       "Requisition details were not assessed for this report."),
+        actions=actions, sourcing=srcb, employers=employer_line,
+        sources=[f"BLS Occupational Employment and Wage Statistics (OEWS), May {year}: pay percentiles, employment, "
+                 "location quotients.",
+                 "BLS OEWS national industry-specific estimates (industry adjustment, where used).",
+                 f"U.S. Department of Labor, OFLC LCA disclosure data ({comp['period'] if comp and comp.get('period') else 'latest'}): "
+                 "employer wage filings."],
+        qualifications=[
+            f"Market figures are aged from May {year} to today at {growth:.1f}% a year (modeled); BLS published "
+            f"median: {money(row['A_MEDIAN'])}.",
+            "BLS pay includes base wages and incentive pay; it excludes overtime, nonproduction bonuses, equity "
+            "and benefits, and covers all experience levels.",
+            "Seniority ranges and requisition flags are rules of thumb. Nothing here predicts time to fill or "
+            "offer acceptance."],
+        link=share_link)
+    return report.build_pdf(ctx)
+
+
+def export_buttons(key: str):
+    b1, b2 = st.columns(2)
+    pdf = pdf_bytes()
+    fname = "market_assessment_" + "".join(ch if ch.isalnum() else "_" for ch in f"{role_label}_{where}")[:60].strip("_")
+    if pdf:
+        b1.download_button("Download PDF report", pdf, file_name=fname + ".pdf", mime="application/pdf",
+                           key=f"pdf_{key}", type="primary")
+    else:
+        b1.caption("PDF export needs the fpdf2 package (pip install fpdf2).")
+    metrics = pd.DataFrame([{"Metric": a, "Value": b, "Note": c} for a, b, c in kpi_items()]
+                           + [{"Metric": "Market positioning", "Value": pos, "Note": "rule of thumb with tolerance"},
+                              {"Metric": "BLS published median", "Value": money(row["A_MEDIAN"]), "Note": f"May {year}"}])
+    b2.download_button("Download key metrics (CSV)", metrics.to_csv(index=False).encode(),
+                       file_name=fname + ".csv", mime="text/csv", key=f"csv_{key}")
+
+
+def render_briefing():
+    st.caption("MARKET ASSESSMENT · prepared from public labor market data")
+    st.markdown(f"## {role_label}")
+    st.markdown(" · ".join([where, f"BLS occupation: {occ.lower()}"] +
+                           ([level.split(" (")[0] + " level"] if level_band else []) +
+                           [f"{date.today():%B %d, %Y}"]) + "  \n" + badge(pos))
+    cols = st.columns(4)
+    for c, (a, b, n) in zip(cols, kpi_items()[:4]):
+        with c, card():
+            st.metric(a, b)
+            st.caption(n)
+    show(st.altair_chart, chart(row, factor))
+    with card():
+        st.markdown("##### What the market data shows")
+        st.markdown(p1)
+        if occ2 and area_row(occ2) is not None:
+            r2 = area_row(occ2)
+            b2 = band_coverage(band_lo, band_hi, r2, age * (premium_for(occ2) or 1.0))
+            st.markdown(f"Measured against {occ2.lower()}, the same pay {b2['span'] if is_band else 'lands ' + b2['hi_phrase']}.")
+    with card():
+        st.markdown("##### Principal search constraints")
+        if real_flags:
+            for f in real_flags:
+                st.markdown(f"{badge(f['level'])} **{f['issue']}.** {f['why']}")
+        else:
+            st.markdown("No material constraint identified from the requirements entered." if req_entered else
+                        "Requisition details have not been assessed yet.")
+    with card():
+        st.markdown("##### Recommended actions")
+        st.markdown("\n".join(f"- {a}" for a in actions))
+    srcb = briefing_sourcing()
+    if srcb:
+        with card():
+            st.markdown("##### Where to source")
+            st.caption(srcb["note"])
+            if srcb["rows"]:
+                t = srcb["table"].drop(columns=["Concentration"])
+                show(st.dataframe, t, hide_index=True, column_config={
+                    "Local median": st.column_config.NumberColumn(format="$%d"),
+                    "Workers": st.column_config.NumberColumn("People in role", format="%d")})
+    if employer_line:
+        with card():
+            st.markdown("##### Employer wage filings")
+            st.markdown(employer_line)
+    export_buttons("brief")
+    st.caption(f"Sources: BLS Occupational Employment and Wage Statistics (May {year}); U.S. Department of Labor "
+               "H-1B wage filings. Market figures are aged to today (modeled) and cover all experience levels; BLS "
+               "pay excludes overtime, nonproduction bonuses, equity and benefits. Seniority ranges and constraint "
+               "flags are rules of thumb. Nothing here predicts time to fill or offer acceptance.")
+
+
+# ---------------------------------------------------------------------------
 # Header
 # ---------------------------------------------------------------------------
+if view == "Client briefing":
+    render_briefing()
+    st.stop()
+
 st.caption("ENGINEERING MARKET INTELLIGENCE · compensation, talent markets and hiring strategy")
 st.markdown(f"## {role_label}")
 sub = [where]
@@ -428,48 +681,11 @@ with tabs[0]:
     # ---- Consultant interpretation ----
     with card():
         st.markdown("##### Consultant interpretation")
-        if is_band:
-            p1 = (f"The band of {md_money(band_lo)}–{md_money(band_hi)} {cov['span']} for {occ.lower()} "
-                  f"{place}.")
-            if expected:
-                p1 += f" The expected hiring salary of {md_money(expected)} lands {exp_cov[1]}"
-                p1 += ", which is what candidates will actually weigh."
-        else:
-            p1 = f"An offer of {md_money(offer)} lands {cov['hi_phrase']} for {occ.lower()} {place}."
-            if expected and expected != offer:
-                p1 += f" The expected hiring salary of {md_money(expected)} lands {exp_cov[1]}."
-        p1 += f" Market positioning: **{pos.lower()}** (local median about {md_money(median)})."
         st.markdown("**1. Compensation.** " + p1)
-        if not req_entered:
-            p2 = "No requisition details entered yet. Add them in the sidebar to check what may constrain the search."
-        elif real_flags:
-            n_sig = sum(f["level"] == SIGNIFICANT for f in real_flags)
-            n_pot = len(real_flags) - n_sig
-            p2 = (f"{n_sig} significant and {n_pot} potential constraint{'s' if n_pot != 1 else ''} flagged: "
-                  + "; ".join(f["issue"][0].lower() + f["issue"][1:] for f in real_flags[:4]) + ".")
-        else:
-            p2 = "No material constraint identified from the requirements entered."
-        st.markdown("**2. Requirements.** " + p2)
-        talk = [f["action"] for f in real_flags[:3]]
-        if occ2:
-            r2 = area_row(occ2)
-            if r2 is not None:
-                m2 = pay_at(50, r2, age * (premium_for(occ2) or 1.0))
-                talk.append(f"Confirm whether the role needs {occ.lower()} specifically or would accept "
-                            f"{occ2.lower()} (local median about {md_money(m2)}), a different pay market.")
-        if pos in ("Well below market", "Below market median") and not talk:
-            talk.append("Ask how much flexibility exists above the posted figure before the search starts.")
-        if not talk:
-            talk.append("Pay looks workable; confirm the must-haves and the interview timeline.")
-        st.markdown("**3. To discuss with the client.**\n" + "\n".join(f"- {t}" for t in talk))
-        evid = ["percentiles **calculated** from BLS's published 10th–90th percentiles",
-                f"aged to today at {growth:.1f}% a year (**modeled**)" if age > 1 else "BLS figures **as published**"]
-        if prem is not None:
-            evid.append("industry adjustment (**modeled**)")
-        if level_band:
-            evid.append("seniority range (**rule of thumb**)")
-        st.caption("Evidence: " + " · ".join(evid) + ". This describes the market; it does not predict how "
-                   "long the search will take or who will accept.")
+        st.markdown("**2. Requirements.** " + p2 + ("" if req_entered else
+                    " Add them under Requisition details in the sidebar to check what may constrain the search."))
+        st.markdown("**3. To discuss with the client.**\n" + "\n".join(f"- {t}" for t in actions))
+        st.caption(evidence_txt)
 
     if level_band:
         lp, hp = pay_at(level_band[0], row, factor), pay_at(level_band[1], row, factor)
@@ -511,37 +727,19 @@ with tabs[0]:
 # ===========================================================================
 # Employers (computed before the summary so the summary can cite it)
 # ===========================================================================
-comp_for_note = None
 with tabs[3]:
     st.markdown(f"#### Recent employer wage filings: {occ.lower()}, {where}")
     st.caption("U.S. Department of Labor H-1B wage filings (LCA disclosure data). Each is the wage an employer "
                "committed to pay a visa worker. **These are filings, not open jobs, accepted offers or completed "
                "hires.**")
-    if competitors is None:
+    if comp is None:
         st.info("Employer filing data is not loaded.")
     else:
-        c_emp, c_dist = competitors
-
-        def comp_slice(area):
-            e = c_emp[(c_emp["AREA"] == area) & (c_emp["OCCUPATION"] == occ)]
-            if hide_staff:
-                e = e[~e["STAFFING"].astype(bool)]
-            dd = c_dist[(c_dist["AREA"] == area) & (c_dist["OCCUPATION"] == occ)
-                        & (c_dist["SCOPE"] == ("direct" if hide_staff else "all"))]
-            return e, dd
-
-        area_code = "99" if metro == "United States" else str(row["AREA"])
-        e_rows, d_rows = comp_slice(area_code)
-        scope = "nationally" if metro == "United States" else "locally"
-        if metro != "United States" and e_rows["FILINGS"].sum() < 5:
-            n_local = int(e_rows["FILINGS"].sum())
-            st.caption(("No" if n_local == 0 else f"Only {n_local}") + " filings for this role here, too few to "
-                       "quote. Showing national filings instead.")
-            e_rows, d_rows = comp_slice("99")
-            scope = "nationally"
-        if len(e_rows):
-            period = e_rows["PERIOD"].iat[0]
-            view = competitor_view(e_rows, d_rows.iloc[0] if len(d_rows) else None, ref_pay)
+        if comp["fallback"]:
+            st.caption(comp["fallback"])
+        e_rows, view_e = comp["rows"], comp["view"]
+        if view_e is not None:
+            scope, period, view = comp["scope"], comp["period"], view_e
             f1, f2 = st.columns([2, 1])
             title_q = f1.text_input("Filter by job title (contains)", "",
                                     help="Matches each employer's most common title in its filings.")
@@ -563,7 +761,7 @@ with tabs[3]:
             if view["employers"] > 1 and lead_share > 0.25:
                 warn.append(f"{e_rows.sort_values('FILINGS', ascending=False)['EMPLOYER'].iat[0]} accounts for "
                             f"{lead_share:.0%} of filings, so one employer shapes these figures")
-            if citizenship == "Required" or export_control == "Applies":
+            if visa_context:
                 warn.append("this role has citizenship or export-control requirements, so visa filings are context "
                             "rather than direct competitors, and they are left out of the client summary")
             if warn:
@@ -584,8 +782,6 @@ with tabs[3]:
                        "ITAR-restricted employers are under-represented, and seniority varies within each employer's "
                        "filings. Not adjusted for industry or to today. The 'commit more than' share covers all "
                        "filings shown, before the title filter.")
-            if view["filings"] >= 5 and citizenship != "Required" and export_control != "Applies":
-                comp_for_note = {**view, "scope": scope, "period": period, "top": ref_pay}
         else:
             st.caption("No filings for this role here.")
 
@@ -593,25 +789,15 @@ with tabs[3]:
 # Overview: copy-ready summary (after employers so it can cite them)
 # ===========================================================================
 with tabs[0]:
-    with st.expander("Copy-ready client summary", expanded=False):
-        second = None
-        if occ2 and area_row(occ2) is not None:
-            r2, f2_ = area_row(occ2), age * (premium_for(occ2) or 1.0)
-            second = {"role": occ2, "cov": band_coverage(band_lo, band_hi, r2, f2_), "median": pay_at(50, r2, f2_)}
-        ind_label = "" if prem is None else f" at {industry.split(' (')[0].lower()} employers"
-        note = comp_note(
-            published_median=float(row["A_MEDIAN"]), title=role_label if title != NO_TITLE else "", role=occ,
-            place=where, pay_txt=f"{money(band_lo)}–{money(band_hi)}" if is_band else money(offer),
-            is_band=is_band, cov=cov, median=median, ind_label=ind_label, second=second,
-            to_median=(median - ref_pay) if ref_pay < median else None, difficulty=difficulty, year=year,
-            link=share_link, competitors=comp_for_note, flags=flags,
-            expected=(expected, exp_cov[1]) if expected else None)
+    with st.expander("Copy-ready client summary, PDF report and data", expanded=False):
+        note = summary_note()
         try:
             st.code(note, language=None, wrap_lines=True)
         except TypeError:
             st.code(note, language=None)
         st.caption("Use the copy icon at the top right of the box. The link reopens this view without the "
                    "requisition details.")
+        export_buttons("ws")
 
 # ===========================================================================
 # Requisition
