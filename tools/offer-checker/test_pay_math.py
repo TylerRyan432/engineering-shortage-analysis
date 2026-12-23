@@ -301,3 +301,20 @@ def test_competitor_share_does_not_invent_outside_quantiles():
     emp = pd.DataFrame({"EMPLOYER": ["A"], "FILINGS": [5], "WAGE_MEDIAN": [95000]})
     assert competitor_view(emp, ROW, 10_000)["share_above"] is None
     assert competitor_view(emp, ROW, 500_000)["share_above"] is None
+
+
+def test_pay_options_and_reach():
+    from pay_math import pay_options, reach_text
+    r = pd.Series({"A_PCT10": 88_000, "A_PCT25": 110_000, "A_MEDIAN": 150_000, "A_PCT75": 168_000, "A_PCT90": 198_000})
+    opts = pay_options(r, 1.0, 110_000, 140_000, stretch=None)
+    assert [o["option"] for o in opts] == ["Current range", "Ceiling at market median", "Ceiling at 75th percentile"]
+    assert opts[1]["hi"] == 150_000 and opts[2]["hi"] == 168_000
+    assert "intermediate" in opts[0]["reach"] and "lower half of typical senior" in opts[1]["reach"]
+    assert "most typical senior" in reach_text(70) and "lead" in reach_text(75) and "lower half" in reach_text(49.6)
+    opts = pay_options(r, 1.0, 110_000, 140_000, stretch=170_000, rec=(130_000, 150_000))
+    names = [o["option"] for o in opts]
+    assert names[:3] == ["Current range", "Recommended range", "Approved exception"]   # sorted by ceiling
+    assert "Ceiling at 75th percentile" not in names            # the exception already sits there
+    assert reach_text(None, "above the 90th percentile").startswith("Sits above")
+    assert pay_options(r, 1.0, 200_000, 210_000)[1:] == []       # already above median and 75th
+    assert len(pay_options(r, 1.0, 110_000, 148_000)) == 2         # median within 2% of the ceiling: not repeated

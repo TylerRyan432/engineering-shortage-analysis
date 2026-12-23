@@ -67,3 +67,13 @@ These rewrite `oews_engineering_pay.csv`, `oews_industry_pay.csv` and `metro_pre
 
 ## Deployment
 Hosted free on Streamlit Community Cloud at https://engineering-offer-checker.streamlit.app. It redeploys automatically when `main` is pushed.
+
+### Client report
+
+Under **Client report** in the Overview tab: a decision brief for the hiring manager and HR, as a PDF for one role
+or a combined report for several roles. It covers the bottom line, pay options (current range, recommended range,
+approved exception and market reference points, each with what its ceiling typically reaches), competing employers
+from visa wage filings (you pick which to show), talent supply, selling points, requirements to weigh and decisions
+needed. Enter the client's title, bonus, exception maximum, recommended range, selling points, requirements and
+decisions under **Client report details** in the sidebar. These stay in the browser session: they are not saved,
+put in shared links or committed anywhere.

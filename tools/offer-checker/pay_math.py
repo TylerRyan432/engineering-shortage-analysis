@@ -551,3 +551,46 @@ def miles_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def price_equivalent(pay: float, rpp_from: float, rpp_to: float) -> float:
     """Pay needed in the destination for the same buying power, using BEA price levels (U.S. = 100)."""
     return pay * rpp_to / rpp_from
+
+
+# ---------------------------------------------------------------------------
+# Client decision brief
+# ---------------------------------------------------------------------------
+def reach_text(pct: float | None, phrase: str = "") -> str:
+    """What a pay ceiling typically buys, using the seniority bands above (a rule of thumb, not a pay scale)."""
+    if pct is None:
+        return ("Sits above typical pay for all experience levels" if "above" in phrase
+                else "Matches entry-level pay; below what most experienced engineers earn")
+    p = round(pct)
+    if p < 25:
+        return "Matches entry-level pay; below what most experienced engineers earn"
+    if p < 50:
+        return "Matches typical intermediate (3-5 year) pay; below what most senior candidates earn"
+    if p < 63:
+        return "Reaches the lower half of typical senior (6-10 year) pay"
+    if p < 75:
+        return "Covers most typical senior (6-10 year) pay"
+    return "Covers senior pay and reaches lead / principal candidates"
+
+
+def pay_options(row: pd.Series, factor: float, band_lo: float, band_hi: float, *, stretch: float | None = None,
+                rec: tuple[float, float] | None = None, cuts: tuple = DEFAULT_CUTS) -> list[dict]:
+    """Pay choices for the client, each judged by where its ceiling lands in the local market.
+    Current range first, then any recommended range and approved exception, then market reference
+    points (median, 75th percentile) when the current ceiling is below them. At most five rows."""
+    def opt(name, lo, hi):
+        p, ph = percentile_of(hi, row, factor)
+        return {"option": name, "lo": lo, "hi": hi, "pct": p, "phrase": ph,
+                "position": positioning(p, ph, cuts), "reach": reach_text(p, ph)}
+    out = [opt("Current range" if band_lo != band_hi else "Current offer", band_lo, band_hi)]
+    if rec and rec[1] > 0:
+        out.append(opt("Recommended range", rec[0] or rec[1], rec[1]))
+    if stretch and stretch > band_hi:
+        out.append(opt("Approved exception", band_hi, stretch))
+    ceilings = [o["hi"] for o in out]
+    for p_, name in ((50, "Ceiling at market median"), (75, "Ceiling at 75th percentile")):
+        v = pay_at(p_, row, factor)
+        if v and v > band_hi * 1.01 and all(abs(v - c) > 0.02 * v for c in ceilings):
+            out.append(opt(name, band_lo, round(v, -3)))
+            ceilings.append(v)
+    return [out[0]] + sorted(out[1:], key=lambda o: o["hi"])[:4]

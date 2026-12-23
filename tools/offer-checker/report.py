@@ -280,41 +280,152 @@ def _dedupe(items):
     return out
 
 
-def build_client_report(roles: list[dict], *, prepared_for: str = "", contact: str = "", report_date=None,
-                        include_links: bool = False) -> bytes:
-    """Several roles in one client-ready PDF: a cover summary, one section per role, then sources and
-    qualifications once. Each item in roles is {"ctx": role context as for build_pdf, "summary": [cells]}
-    where summary = [role, location, proposed base, market median today, pay percentile, positioning]."""
+# ---------------------------------------------------------------------------
+# Client decision brief: written for the hiring manager and HR, not for the recruiter
+# ---------------------------------------------------------------------------
+def _wrap_table(pdf: Report, headers, rows, widths, size=8):
+    """Table whose cells wrap instead of being cut off."""
+    lh = 4.2
+    def row_height(cells, bold=False):
+        pdf.set_font("Helvetica", "B" if bold else "", size)
+        n = max(len(pdf.multi_cell(w - 1.5, lh, clean(c), dry_run=True, output="LINES")) for c, w in zip(cells, widths))
+        return n * lh + 1.6
+    def draw(cells, bold=False, fill=False):
+        h = row_height(cells, bold)
+        pdf.keep(h + 1)
+        y, x = pdf.get_y(), pdf.l_margin
+        if fill:
+            pdf.set_fill_color(*SLATE)
+            pdf.rect(x, y, sum(widths), h, style="F")
+        pdf.set_font("Helvetica", "B" if bold else "", size)
+        pdf.set_text_color(*NAVY)
+        for c, w in zip(cells, widths):
+            pdf.set_xy(x + 0.8, y + 0.8)
+            pdf.multi_cell(w - 1.5, lh, clean(c), align="L")
+            x += w
+        pdf.set_xy(pdf.l_margin, y + h)
+        if not fill:
+            pdf.set_draw_color(*SLATE)
+            pdf.set_line_width(0.2)
+            pdf.line(pdf.l_margin, y + h, pdf.l_margin + sum(widths), y + h)
+    draw(headers, bold=True, fill=True)
+    for r in rows:
+        draw([str(c) for c in r])
+    pdf.ln(2)
+
+
+def _callout(pdf: Report, label: str, text: str):
+    """Shaded bottom-line box with a blue rule on the left."""
+    w = pdf.w - pdf.l_margin - pdf.r_margin
+    pdf.set_font("Helvetica", "", 10)
+    lines = pdf.multi_cell(w - 8, 5, clean(text), dry_run=True, output="LINES")
+    h = len(lines) * 5 + 11
+    pdf.keep(h + 2)
+    y = pdf.get_y()
+    pdf.set_fill_color(*SLATE)
+    pdf.rect(pdf.l_margin, y, w, h, style="F")
+    pdf.set_fill_color(*BLUE)
+    pdf.rect(pdf.l_margin, y, 1.2, h, style="F")
+    pdf.set_xy(pdf.l_margin + 4, y + 2.5)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.set_text_color(*BLUE)
+    pdf.cell(0, 4.5, clean(label.upper()), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(pdf.l_margin + 4)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(*NAVY)
+    pdf.multi_cell(w - 8, 5, clean(text), align="L")
+    pdf.set_xy(pdf.l_margin, y + h + 3)
+
+
+def _brief_section(pdf: Report, b: dict, *, in_pack: bool = False) -> None:
+    pdf.h1(b["title"])
+    pdf.para(b["subtitle"], size=9, color=GREY)
+    _callout(pdf, "Bottom line", b["bottom_line"])
+    pdf.kpis(b["kpis"])
+    pdf.h2("Where your pay sits in this market")
+    c = b["chart"]
+    pdf.pay_chart(c["points"], c["band_lo"], c["band_hi"], c["is_band"], c.get("expected"), c.get("level_range"))
+    pdf.keep(30)
+    pdf.h2("Pay options")
+    _wrap_table(pdf, ["Option", "Base pay", "Ceiling reaches", "What that ceiling typically buys"],
+                b["options"], [40, 30, 32, 78])
+    pdf.para("Experience levels follow a rule of thumb: entry pay sits around the 10th-25th percentile, intermediate "
+             "25th-50th, senior 50th-75th and lead 75th-90th. Actual pay also depends on skills, industry and timing.",
+             size=7.5, color=GREY)
+    if b.get("competitors"):
+        pdf.keep(30 + 9 * len(b["competitors"]["rows"]))
+        pdf.h2("Who you are competing with")
+        pdf.para(b["competitors"]["note"], size=8.5, color=GREY)
+        _wrap_table(pdf, ["Employer", "Filings", "Median filed wage", "Most common title"],
+                    b["competitors"]["rows"], [62, 18, 32, 68])
+    pdf.keep(22)
+    pdf.h2("Talent supply")
+    pdf.para(b["supply"], size=9.5)
+    for key_, head in (("selling", "Your selling points"), ("tradeoffs", "Requirements to weigh")):
+        if b.get(key_):
+            pdf.keep(20)
+            pdf.h2(head)
+            for x in b[key_]:
+                pdf.bullet(x)
+            pdf.ln(1)
+    if b.get("decisions"):
+        pdf.keep(24)
+        pdf.h2("Decisions needed")
+        for i, x in enumerate(b["decisions"], 1):
+            pdf.set_font("Helvetica", "B", 9.5)
+            pdf.set_text_color(*BLUE)
+            pdf.cell(6, 4.8, f"{i}.")
+            pdf.set_font("Helvetica", "", 9.5)
+            pdf.set_text_color(*NAVY)
+            pdf.multi_cell(0, 4.8, clean(x), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(1)
+    if b.get("percentiles"):
+        pdf.keep(36)
+        pdf.h2("Market pay detail")
+        _wrap_table(pdf, ["Percentile", "Pay today (estimated)", "BLS published"], b["percentiles"], [40, 50, 50])
+    _about(pdf, b["about"], None if in_pack else b.get("contact"))
+
+
+def _about(pdf: Report, about: str, contact: str | None = None):
+    pdf.keep(42)
+    pdf.h2("About this analysis")
+    pdf.para(about, size=8, color=GREY)
+    if contact:
+        pdf.para(f"Contact: {contact}", size=8.5, color=GREY)
+
+
+def build_client_brief(b: dict) -> bytes:
+    """One role's client report. b: title, subtitle, bottom_line, kpis, chart, options, competitors,
+    supply, selling, tradeoffs, decisions, percentiles, about, contact."""
+    pdf = Report(b["title"])
+    pdf.add_page()
+    _brief_section(pdf, b)
+    return bytes(pdf.output())
+
+
+def build_client_report(briefs: list[dict], *, prepared_for: str = "", contact: str = "", report_date=None) -> bytes:
+    """Several roles for one client: a summary page, one brief per role, then 'About this analysis' once.
+    Each brief also carries summary = [role, location, proposed base, market median, ceiling reaches]."""
     when = report_date or date.today()
     pdf = Report("Compensation market assessment" + (f" - {prepared_for}" if prepared_for else ""))
     pdf.add_page()
     pdf.h1("Compensation market assessment")
-    line = (f"Prepared for {prepared_for}  |  " if prepared_for else "") + f"{when:%B %d, %Y}"
-    pdf.para(line, size=9.5, color=GREY)
+    pdf.para((f"Prepared for {prepared_for}  |  " if prepared_for else "") + f"{when:%B %d, %Y}", size=9.5, color=GREY)
     if contact:
         pdf.para(f"Contact: {contact}", size=8.5, color=GREY)
-    n = len(roles)
-    pdf.para(f"This report compares the proposed base pay for {n} role{'s' if n != 1 else ''} with public labor market "
-             "data: U.S. Bureau of Labor Statistics wage percentiles for the occupation and location, aged to today, "
-             "plus visa wage filings by employers where the sample is large enough. Positioning labels are interpretive "
-             "rules of thumb, not predictions of time to fill or offer acceptance.", size=9)
+    n = len(briefs)
+    pdf.para(f"Where the proposed pay for {n} role{'s' if n != 1 else ''} sits in today's market, what each pay choice "
+             "would reach, and the decisions that would most improve the search.", size=9.5)
     pdf.h2("Summary")
-    pdf.table(["Role", "Location", "Proposed base", "Median today", "Pay percentile", "Positioning"],
-              [r["summary"] for r in roles], [40, 26, 24, 20, 22, 48])
-    pdf.h2("Key points")
-    for r in roles:
-        if r.get("headline"):
-            pdf.bullet(r["headline"], size=9)
-    for r in roles:
+    _wrap_table(pdf, ["Role", "Location", "Proposed base", "Market median", "Ceiling reaches"],
+                [b["summary"] for b in briefs], [48, 34, 34, 28, 36])
+    pdf.h2("Bottom line by role")
+    for b in briefs:
+        pdf.set_font("Helvetica", "B", 9.5)
+        pdf.set_text_color(*NAVY)
+        pdf.cell(0, 5, clean(b["title"]), new_x="LMARGIN", new_y="NEXT")
+        pdf.para(b["bottom_line"], size=9.5)
+    for b in briefs:
         pdf.add_page()
-        _role_section(pdf, r["ctx"], in_pack=True)
-    pdf.h2("Sources and qualifications")
-    for s in _dedupe(x for r in roles for x in r["ctx"]["sources"]):
-        pdf.bullet(s, size=8, color=GREY)
-    for q in _dedupe(x for r in roles for x in r["ctx"]["qualifications"]):
-        pdf.bullet(q, size=8, color=GREY)
-    if include_links:
-        for r in roles:
-            if r["ctx"].get("link"):
-                pdf.para(f"Interactive version ({r['ctx']['title']}): {r['ctx']['link']}", size=7, color=GREY)
+        _brief_section(pdf, b, in_pack=True)
     return bytes(pdf.output())

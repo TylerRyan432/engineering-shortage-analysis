@@ -31,7 +31,7 @@ from pay_math import (INSUFFICIENT, LEVEL_BANDS, NOT_SPECIFIED, PCT_COLS, POTENT
                       TITLE_ROLES, annualize, band_coverage, comp_note, competitor_view, hourly_equivalent,
                       industry_note, level_verdict, md_money, money, ordinal, pay_at, percentile_of, positioning,
                       relocation_equivalent, requisition_flags, search_difficulty, short, sourcing_strategy,
-                      switching_target)
+                      switching_target, pay_options)
 
 try:
     import report
@@ -151,7 +151,8 @@ def today_pt() -> date:
 REQ_KEYS = {"req_years": 0, "req_work": NOT_SPECIFIED, "req_reloc": NOT_SPECIFIED, "req_cit": NOT_SPECIFIED,
             "req_export": NOT_SPECIFIED, "req_clear": NOT_SPECIFIED, "req_lic": NOT_SPECIFIED, "req_must": "",
             "req_pref": "", "req_type": NOT_SPECIFIED, "req_rtitle": "", "req_bon_lo": 0.0, "req_bon_hi": 0.0,
-            "req_stretch": 0}
+            "req_stretch": 0, "req_rec_lo": 0, "req_rec_hi": 0, "req_sell": "", "req_tradeoffs": "",
+            "req_decisions": ""}
 CUT_KEYS = ("cut1", "cut2", "cut3", "cut4")
 KEEP_STATE = ("scenarios", "recent", "report_scen", "saved_searches", "client_pack", "pack_client", "pack_contact")
 
@@ -347,9 +348,10 @@ level = kselect(sb, "Seniority benchmark (rule of thumb)", levels, "w_level", le
                 help="BLS does not publish pay by experience level. Each level maps to an assumed percentile band "
                      "(entry 10th–25th, intermediate 25th–50th, senior 50th–75th, lead 75th–90th).")
 
-with sb.expander("Bonus, exception maximum and report title (optional)"):
-    st.caption("For client reports. These stay on this screen and are not put in shared links.")
-    for key_ in ("req_rtitle", "req_bon_lo", "req_bon_hi", "req_stretch"):
+with sb.expander("Client report details (optional)"):
+    st.caption("Used in the client report. These stay on this screen and are not put in shared links.")
+    for key_ in ("req_rtitle", "req_bon_lo", "req_bon_hi", "req_stretch", "req_rec_lo", "req_rec_hi", "req_sell",
+                 "req_tradeoffs", "req_decisions"):
         st.session_state.setdefault(key_, REQ_KEYS[key_])
     report_title = st.text_input("Role title on reports", key="req_rtitle", placeholder="e.g. Senior Test Engineer",
                                  help="The client's own job title. Leave blank to use the shortcut or BLS occupation.").strip()
@@ -363,6 +365,21 @@ with sb.expander("Bonus, exception maximum and report title (optional)"):
                               help="The most the client would approve for an exceptional candidate, if above the "
                                    "posted pay. Shown as its own percentile; the posted pay is still the benchmark.")
     stretch = stretch if stretch and stretch > band_hi else None
+    rc1, rc2 = st.columns(2)
+    rec_lo = rc1.number_input("Recommended range from ($)", 0, 1_000_000, step=1_000, key="req_rec_lo",
+                              help="Your recommendation, if you want one in the report. Leave at 0 to omit.")
+    rec_hi = rc2.number_input("to ($)", 0, 1_000_000, step=1_000, key="req_rec_hi")
+    rec = (min(rec_lo or rec_hi, rec_hi), max(rec_lo, rec_hi)) if rec_hi else None
+    sell_list = [x.strip() for x in st.text_area(
+        "Selling points, one per line", key="req_sell", height=90,
+        placeholder="7% 401(k) match, immediate vesting\nHybrid: 3 days on site\nNo security clearance needed").splitlines() if x.strip()]
+    trade_list = [x.strip() for x in st.text_area(
+        "Requirements to weigh, one per line", key="req_tradeoffs", height=80,
+        placeholder="BS in mechanical engineering required; related degrees excluded").splitlines() if x.strip()]
+    decision_list = [x.strip() for x in st.text_area(
+        "Decisions needed from the client, one per line", key="req_decisions", height=80,
+        help="The pay-ceiling decision is added automatically. Leave blank to also get suggestions from the analysis."
+    ).splitlines() if x.strip()]
 
 with sb.expander("Advanced settings"):
     compare_opts = [NO_COMPARE] + [o for o in occupations if o != occ]
@@ -968,63 +985,203 @@ def export_buttons(key: str):
     st.caption("Reports may include entered requisition assumptions and contact details. Review before sharing.")
 
 
-def pack_entry() -> dict:
-    """This role, ready for a multi-role client report (both report depths, plus its summary row)."""
-    pct_txt = (f"{tight(cov['lo_label'])}-{tight(cov['hi_label'])}" if is_band else tight(cov["hi_label"]))
-    pay_txt = f"{k(band_lo)}-{k(band_hi)}" if is_band else k(offer)
+def competitor_choices(scope_national: bool) -> pd.DataFrame | None:
+    """Employers with visa wage filings for this occupation, in this metro or nationwide (staffing firms per filter)."""
+    if competitors is None:
+        return None
+    c_emp = competitors[0]
+    area_ = "99" if scope_national or metro == "United States" else str(row["AREA"])
+    e = c_emp[(c_emp["AREA"] == area_) & (c_emp["OCCUPATION"] == occ)]
+    if hide_staff:
+        e = e[~e["STAFFING"].astype(bool)]
+    return e.sort_values(["FILINGS", "WAGE_MEDIAN"], ascending=False)
+
+
+def field_of(occupation: str) -> str:
+    """'Aerospace engineers' -> 'aerospace engineering' for plain-language sentences."""
+    o = occupation.lower()
+    return o[:-len("engineers")] + "engineering" if o.endswith(" engineers") else o
+
+
+def client_brief(prepared_for: str = "", contact: str = "", chosen: pd.DataFrame | None = None,
+                 national: bool = False) -> dict:
+    """Everything the client-facing report needs, in plain language."""
+    opts = pay_options(row, factor, band_lo, band_hi, stretch=stretch, rec=rec, cuts=cuts)
+    cur = opts[0]
+    occ_l = occ.lower()
+    pay_txt = f"{money(band_lo)}-{money(band_hi)}" if is_band else money(offer)
     loc = "Remote, U.S." if metro == "United States" and work == "Remote" else where
-    head = (f"{role_label} ({loc}): {pos.lower()}. "
-            + (f"The band {cov['span']}" if is_band else f"The offer lands {cov['hi_phrase']}")
-            + f" for {occ.lower()}; the median today is about {money(round(median, -2))}.")
-    if expected:
-        head += f" The expected hiring salary of {money(expected)} sits {exp_cov[1]}."
-    if stretch:
-        head += f" The exception maximum of {money(stretch)} would sit {percentile_of(stretch, row, factor)[1]}."
+    # bottom line
+    bl = [(f"The proposed range of {pay_txt} {cov['span']} for {occ_l} {place}" if is_band
+           else f"The offer of {pay_txt} lands {cov['hi_phrase']} for {occ_l} {place}")
+          + f", where the median is about {money(round(median, -3))} today."]
+    ceiling_pct = 100 if "above" in cur["phrase"] else (cur["pct"] or 0)
+    if not level_band or ceiling_pct < level_band[0]:
+        bl.append(f"That ceiling {cur['reach'][0].lower() + cur['reach'][1:].replace('; ', ', ')}.")
+    if level_band:
+        lvl = level.split(" (")[0].lower()
+        art = "an" if lvl[0] in "aeiou" else "a"
+        lv_lo, lv_hi = (money(round(pay_at(x, row, factor), -3)) for x in level_band)
+        if ceiling_pct < level_band[0]:
+            bl.append(f"Because the role is scoped at {lvl} level, expect most qualified candidates to look for at "
+                      f"least about {lv_lo}.")
+        elif ceiling_pct < level_band[1]:
+            bl.append(f"For {art} {lvl}-level role, typical pay runs about {lv_lo}-{lv_hi}, so the ceiling reaches the "
+                      "lower part of that range.")
+        else:
+            bl.append(f"For {art} {lvl}-level role, typical pay runs about {lv_lo}-{lv_hi}, and the range covers it.")
+    if occ2 and area_row(occ2) is not None:
+        m2 = pay_at(50, area_row(occ2), age * (premium_for(occ2) or 1.0))
+        if m2 > band_hi * 1.05:
+            bl.append(f"Candidates from {field_of(occ2)} roles earn a median of about {money(round(m2, -3))}, so that "
+                      "background will be hard to attract at this range.")
+        elif m2 < median * 0.95:
+            bl.append(f"Candidates from {field_of(occ2)} roles earn a median of about {money(round(m2, -3))}, so the "
+                      "range is more competitive for that background.")
+    for o in opts[1:]:
+        if o["option"] in ("Approved exception", "Recommended range"):
+            bl.append(f"The {o['option'].lower()} up to {money(o['hi'])} would reach {o['phrase'].replace('at the ', 'the ')}.")
     if bonus_lo:
-        bt_ = f"{bonus_lo:g}%" if bonus_lo == bonus_hi else f"{bonus_lo:g}-{bonus_hi:g}%"
-        head += (f" A target bonus of {bt_} brings target total cash to about "
-                 f"{money(round(band_lo * (1 + bonus_lo / 100), -2))}-{money(round(band_hi * (1 + bonus_hi / 100), -2))}.")
-    return {"key": f"{role_label}|{where}", "ctx": report_context(False), "ctx_detailed": report_context(True),
-            "summary": [role_label, loc, pay_txt, k(median), pct_txt, pos], "headline": head}
+        bt = f"{bonus_lo:g}%" if bonus_lo == bonus_hi else f"{bonus_lo:g}-{bonus_hi:g}%"
+        bl.append(f"The {bt} target bonus lifts target total cash to about {money(round(band_lo * (1 + bonus_lo / 100), -3))}"
+                  + ("" if not is_band and bonus_lo == bonus_hi else f"-{money(round(band_hi * (1 + bonus_hi / 100), -3))}")
+                  + ", value that base-pay comparisons do not capture.")
+    # competitors
+    comp_block = None
+    if chosen is not None and len(chosen):
+        period_ = chosen["PERIOD"].iat[0]
+        scope_ = "nationwide" if national or metro == "United States" else f"in {where}"
+        comp_block = {"note": (f"Wage commitments these employers filed {scope_} for {occ_l} ({period_}, U.S. Department "
+                               "of Labor visa filings). Titles and levels vary, so read them as reference points for what "
+                               "competitors pay engineers in this field, not as offers for this exact role."),
+                      "rows": [[e.EMPLOYER, f"{int(e.FILINGS)}", money(e.WAGE_MEDIAN), e.TOP_TITLE]
+                               for e in chosen.itertuples()]}
+    # supply
+    if metro == "United States":
+        top3 = (areas[areas["AREA_TITLE"] != "United States"].sort_values("TOT_EMP", ascending=False)["AREA_TITLE"]
+                .head(3).map(short).tolist())
+        supply = (f"About {emp:,.0f} people work as {occ_l} nationwide. The largest groups are in "
+                  f"{', '.join(top3[:-1])} and {top3[-1]}." + (" As a remote role, you can recruit from all of them."
+                                                                if work == "Remote" else ""))
+    else:
+        lq = row.get("LOC_QUOTIENT")
+        conc = ("" if pd.isna(lq) else
+                f", {lq:.1f} times the national concentration" if lq >= 1.2 else
+                f", a lower concentration than the national average ({lq:.1f} times)" if lq <= 0.8 else
+                ", close to the national average concentration")
+        supply = f"About {emp:,.0f} people work as {occ_l} in the {where} area{conc}."
+        if home_geo().get("LAT") is not None:
+            near_ = sourcing_table(100, max_miles=60)
+            if len(near_) > 1:
+                supply += (f" Within about 60 miles there are roughly {int(near_['Workers'].sum()):,} across "
+                           f"{len(near_)} metro areas.")
+    supply += " Most of these people are employed; the pool a search can actually reach is the share open to a move."
+    selling = []
+    if bonus_lo:
+        selling.append(f"Target bonus of {bonus_lo:g}{'' if bonus_lo == bonus_hi else '-' + format(bonus_hi, 'g')}% "
+                       "of base on top of salary.")
+    selling += sell_list
+    decisions = []
+    target_pct = level_band[1] if level_band else 50
+    nxt = next((o for o in opts[1:]), None) if ceiling_pct < target_pct else None
+    if nxt:
+        decisions.append(f"Approve the pay ceiling: keep {money(band_hi)} ({cur['phrase'].replace('at the ', '')}) "
+                         f"or move toward {money(nxt['hi'])} ({nxt['phrase'].replace('at the ', '')}).")
+    decisions += decision_list
+    if not decision_list:
+        if work in ("On-site", "Hybrid") and relocation == NOT_SPECIFIED:
+            decisions.append("Confirm whether relocation support is available; it widens the search beyond commuting distance.")
+        if must_haves >= 3:
+            decisions.append("Rank the must-have requirements so candidates who meet the most important ones are not screened out.")
+    about = (f"Pay data: U.S. Bureau of Labor Statistics, Occupational Employment and Wage Statistics (May {year}), "
+             f"{occ_l} in {where}" + (f", adjusted for {industry.split(' (')[0].lower()} employers" if prem else "")
+             + f". Figures are aged to today using {aging_desc}; the published figures are listed under market pay detail."
+             + (f" On the published figures alone, the range would read {pos_noage.lower()} rather than {pos.lower()}."
+                if pos_noage != pos else "")
+             + " BLS pay covers base wages and some incentive pay across all experience levels; it excludes annual "
+               "performance bonuses, equity and benefits. Employer figures are U.S. Department of Labor visa wage "
+               "filings (LCA): wage commitments, not job postings or hires. Experience-level ranges are rules of thumb. "
+               "This analysis describes the market; it does not predict how long a search will take.")
+    near_emp = f"{emp:,.0f}" if pd.notna(emp) else "n/a"
+    return {
+        "title": role_label,
+        "subtitle": " | ".join([loc, f"Benchmark: {occ_l}"] + ([f"Prepared for {prepared_for}"] if prepared_for else [])
+                               + [f"{today_pt():%B %d, %Y}"]),
+        "bottom_line": " ".join(bl),
+        "kpis": [("Proposed base", krange(band_lo, band_hi) if is_band else k(offer), "Annual salary"),
+                 ("Market median today", k(median), f"BLS published {k(row['A_MEDIAN'])}"),
+                 ("Your ceiling reaches", tight(cov["hi_label"]), "Percentile of local pay" if metro != "United States"
+                  else "Percentile of U.S. pay"),
+                 ("People in this role", near_emp, "Nationwide" if metro == "United States" else f"In the {where} area")],
+        "chart": {"points": [("Median" if p_ == 50 else ordinal(p_), row[c] * factor) for c, p_ in PCT_COLS.items()
+                             if pd.notna(row[c])],
+                  "band_lo": band_lo, "band_hi": band_hi, "is_band": is_band, "expected": expected,
+                  "level_range": (pay_at(level_band[0], row, factor), pay_at(level_band[1], row, factor)) if level_band else None},
+        "options": [[o["option"], f"{money(o['lo'])}-{money(o['hi'])}" if o["lo"] != o["hi"] else money(o["hi"]),
+                     o["phrase"].replace("at the ", "") , o["reach"]] for o in opts],
+        "competitors": comp_block, "supply": supply, "selling": selling, "tradeoffs": trade_list,
+        "decisions": decisions,
+        "percentiles": [[lbl, money(round(row[c] * factor, -2)), money(row[c])] for c, lbl in
+                        zip(PCT_COLS, ("10th", "25th", "Median", "75th", "90th")) if pd.notna(row[c])],
+        "about": about, "contact": contact,
+        "summary": [role_label, loc, f"{k(band_lo)}-{k(band_hi)}" if is_band else k(offer), k(median),
+                    cov["hi_label"].replace("at the ", "")],
+        "key": f"{role_label}|{where}",
+    }
 
 
-def client_pack_ui():
-    st.markdown("##### Client report (several roles in one PDF)")
-    st.caption("Add each role after setting it up, then download one report for the client: a summary page plus a "
-               "section per role. Kept only in this browser session; nothing is saved or shared.")
-    pack = st.session_state.setdefault("client_pack", [])
-    if st.button("Add this role to the client report", key="pack_add"):
-        entry = pack_entry()
-        pack[:] = [e for e in pack if e["key"] != entry["key"]] + [entry]
-        st.success(f"Added {role_label} ({where}). {len(pack)} role{'s' if len(pack) != 1 else ''} in the report.")
-    if not pack:
-        st.caption("No roles added yet.")
-        return
-    for i, e in enumerate(pack):
-        c1, c2 = st.columns([5, 1])
-        c1.markdown(f"{i + 1}. **{e['summary'][0]}** · {e['summary'][1]} · {e['summary'][2]} · {e['summary'][5]}")
-        if c2.button("Remove", key=f"pack_rm_{i}"):
-            pack.pop(i)
-            st.rerun()
-    p1_, p2_ = st.columns(2)
-    client = p1_.text_input("Prepared for (client name, optional)", key="pack_client")
-    contact_ = p2_.text_input("Contact line (optional)", key="pack_contact", placeholder="Name · email · phone")
-    o1, o2 = st.columns(2)
-    depth = o1.radio("Role pages", ["Executive", "Detailed"], horizontal=True, key="pack_depth")
-    links = o2.checkbox("Include interactive links", key="pack_links",
-                        help="Adds a link per role to the public briefing page (pay setup only).")
+def client_report_ui():
+    st.markdown("##### Client report")
+    st.caption("A decision brief for the hiring manager and HR: bottom line, pay options, competitors, talent supply, "
+               "selling points and decisions needed. Add details under 'Client report details' in the sidebar. "
+               "Nothing here is saved or shared.")
+    c1, c2 = st.columns(2)
+    client = c1.text_input("Prepared for (client name, optional)", key="pack_client")
+    contact_ = c2.text_input("Contact line (optional)", key="pack_contact", placeholder="Name · email · phone")
+    chosen, national = None, False
+    if competitors is not None:
+        local_n = 0 if metro == "United States" else int(competitor_choices(False)["FILINGS"].sum())
+        national = st.radio("Competing employers from", ["This metro", "Nationwide"], horizontal=True,
+                            index=0 if metro != "United States" and local_n >= 5 else 1, key="pack_scope",
+                            disabled=metro == "United States") == "Nationwide"
+        pool = competitor_choices(national)
+        names = pool["EMPLOYER"].tolist()
+        st.session_state.setdefault("pack_emp_scope", None)
+        if st.session_state.get("pack_emp_scope") != (occ, metro, national):
+            st.session_state["pack_emp"] = names[:5]
+            st.session_state["pack_emp_scope"] = (occ, metro, national)
+        picked = st.multiselect("Employers to show (type to search; pick the ones the client competes with)", names,
+                                key="pack_emp", max_selections=8)
+        chosen = pool[pool["EMPLOYER"].isin(picked)]
+    brief = client_brief(client.strip(), contact_.strip(), chosen, national)
+    b1, b2 = st.columns(2)
     if HAS_PDF:
-        roles_ = [{"ctx": e["ctx_detailed"] if depth == "Detailed" else e["ctx"], "summary": e["summary"],
-                   "headline": e["headline"]} for e in pack]
-        pdf_ = report.build_client_report(roles_, prepared_for=client.strip(), contact=contact_.strip(),
-                                          report_date=today_pt(), include_links=links)
-        safe = "".join(ch if ch.isalnum() else "_" for ch in (client.strip() or "client"))[:40].strip("_")
-        st.download_button(f"Download client report ({len(pack)} role{'s' if len(pack) != 1 else ''}, PDF)", pdf_,
-                           file_name=f"compensation_assessment_{safe}.pdf", mime="application/pdf",
-                           type="primary", key="pack_pdf")
-    if st.button("Clear the client report", key="pack_clear"):
-        pack.clear()
-        st.rerun()
+        safe = "".join(ch if ch.isalnum() else "_" for ch in f"{client or 'client'}_{role_label}")[:60].strip("_")
+        b1.download_button("Download client report for this role (PDF)", report.build_client_brief(brief),
+                           file_name=f"{safe}_market_assessment.pdf", mime="application/pdf", type="primary",
+                           key="brief_pdf")
+    pack = st.session_state.setdefault("client_pack", [])
+    if b2.button("Add this role to a combined client report", key="pack_add"):
+        pack[:] = [e for e in pack if e["key"] != brief["key"]] + [brief]
+        st.success(f"Added {role_label}. {len(pack)} role{'s' if len(pack) != 1 else ''} in the combined report.")
+    if pack:
+        st.markdown("**Combined report**")
+        for i, e in enumerate(pack):
+            r1, r2 = st.columns([5, 1])
+            r1.markdown(f"{i + 1}. **{e['summary'][0]}** · {e['summary'][1]} · {e['summary'][2]}")
+            if r2.button("Remove", key=f"pack_rm_{i}"):
+                pack.pop(i)
+                st.rerun()
+        if HAS_PDF:
+            safe = "".join(ch if ch.isalnum() else "_" for ch in (client.strip() or "client"))[:40].strip("_")
+            st.download_button(f"Download combined client report ({len(pack)} roles, PDF)",
+                               report.build_client_report(pack, prepared_for=client.strip(), contact=contact_.strip(),
+                                                          report_date=today_pt()),
+                               file_name=f"{safe}_compensation_assessment.pdf", mime="application/pdf",
+                               type="primary", key="pack_pdf")
+        if st.button("Clear the combined report", key="pack_clear"):
+            pack.clear()
+            st.rerun()
 
 
 def render_briefing():
@@ -1296,7 +1453,7 @@ with tabs[0]:
         st.caption("Use the copy icon at the top right of the box. The link reopens this view without the "
                    "requisition details.")
         export_buttons("ws")
-        client_pack_ui()
+        client_report_ui()
 
 # ===========================================================================
 # Requisition

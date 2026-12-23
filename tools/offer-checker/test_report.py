@@ -45,12 +45,29 @@ def test_printable_report_is_self_contained_and_escapes_input():
     assert "Recommended actions" in html
 
 
-def test_client_report_combines_roles():
-    from report import build_client_report
-    roles = [{"ctx": CTX, "summary": ["Role A", "Los Angeles, CA", "$105k-$140k", "$172k", "<10th-27th",
-                                      "Substantial compensation concern"], "headline": "Role A: concern."},
-             {"ctx": dict(CTX, title="Role B", flags=[]), "summary": ["Role B", "Remote, U.S.", "$80k-$110k", "$108k",
-                                                                      "22nd-52nd", "Potential compensation constraint"]}]
-    pdf = build_client_report(roles, prepared_for="Example Co", contact="Name", include_links=True)
-    assert pdf[:5] == b"%PDF-" and len(pdf) > 3_000
-    assert build_client_report(roles[:1])[:5] == b"%PDF-"
+BRIEF = dict(
+    title="Senior Mechanical Engineer", subtitle="Pittsburgh, PA | Benchmark: mechanical engineers | December 23, 2026",
+    bottom_line="The proposed range of $100,000-$115,000 runs from the 43rd to the 59th percentile – “quotes”.",
+    kpis=[("Proposed base", "$100–115k", "Annual salary"), ("Market median today", "$106k", "BLS published $98k"),
+          ("Your ceiling reaches", "59th", "Percentile of local pay"), ("People in this role", "3,470", "In the area")],
+    chart=dict(points=[("10th", 71_000), ("25th", 86_000), ("Median", 106_000), ("75th", 133_000), ("90th", 154_000)],
+               band_lo=100_000, band_hi=115_000, is_band=True, expected=None, level_range=(106_000, 133_000)),
+    options=[["Current range", "$100,000-$115,000", "59th percentile", "Reaches the lower half of typical senior pay"],
+             ["Ceiling at 75th percentile", "$100,000-$133,000", "75th percentile", "Covers senior pay and reaches lead candidates"]],
+    competitors={"note": "Visa wage filings.", "rows": [["Eaton Corporation", "1", "$144,000", "Mechanical Engineering Specialist"]]},
+    supply="About 3,470 people work as mechanical engineers in the Pittsburgh, PA area.",
+    selling=["Up to 7% 401(k) match"], tradeoffs=["BS in mechanical engineering required"],
+    decisions=["Approve the pay ceiling."], percentiles=[["Median", "$105,700", "$98,050"]],
+    about="Pay data: BLS OEWS May 2025.", contact="Name",
+    summary=["Senior Mechanical Engineer", "Pittsburgh, PA", "$100k-$115k", "$106k", "59th"], key="x")
+
+
+def test_client_brief_and_combined_report():
+    from report import build_client_brief, build_client_report
+    assert build_client_brief(BRIEF)[:5] == b"%PDF-"
+    sparse = dict(BRIEF, competitors=None, selling=[], tradeoffs=[], decisions=[], percentiles=[],
+                  chart=dict(BRIEF["chart"], is_band=False, band_lo=110_000, band_hi=110_000, level_range=None))
+    assert build_client_brief(sparse)[:5] == b"%PDF-"
+    pdf = build_client_report([BRIEF, dict(sparse, title="Applications Engineer II")], prepared_for="Example Co",
+                              contact="Name")
+    assert pdf[:5] == b"%PDF-" and len(pdf) > 5_000
