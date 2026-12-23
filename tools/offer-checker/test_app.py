@@ -138,3 +138,54 @@ def test_briefing_and_share_link_have_no_requisition_details():
     link = next(c.value for c in at.caption if "Shareable link" in c.value) if any(
         "Shareable link" in c.value for c in at.caption) else str(dict(at.query_params))
     assert "clear" not in link.lower()
+
+
+def test_eci_proxy_and_invalid_growth_link():
+    at = run({"role": "Civil engineers", "salary": "105000", "aging": "eci"})
+    assert "BLS ECI proxy (September 2026, 3.1%" in text(at)
+    assert "aging" in at.query_params
+    at = run({"growth": "invalid"})
+    assert "manual annual assumption (3.5%)" in text(at)
+
+
+def test_employer_summary_filter_is_literal_and_explicit():
+    at = run({"role": "Civil engineers", "salary": "105000"})
+    next(x for x in at.text_input if x.label == "Filter by typical job title").set_value("[")
+    at.run()
+    assert not at.exception
+    assert "0 matching employers" in text(at)
+    assert "Exact matching-filing counts" in text(at)
+
+
+def test_national_relocation_exploration_and_metro_comparison():
+    at = run({"role": "Civil engineers"})
+    next(r for r in at.radio if r.label == "Sourcing mode").set_value("National relocation")
+    at.run()
+    assert not at.exception
+    assert any("national market exploration" in item.value for item in at.info)
+    picker = next(x for x in at.multiselect if x.label == "Select metros")
+    selected = picker.options[:3]
+    picker.set_value(selected)
+    at.run()
+    assert not at.exception
+    assert any("Metro" in tbl.value.columns and len(tbl.value) == 3 for tbl in at.dataframe)
+
+
+def test_duplicate_search_and_employment_type():
+    at = run({"role": "Civil engineers"})
+    select(at, "Employment type", "Contract")
+    at.run()
+    next(b for b in at.button if b.label == "Duplicate this search").click()
+    at.run()
+    assert not at.exception
+    assert at.session_state["saved_searches"][0]["requisition"]["req_type"] == "Contract"
+    select(at, "Employment type", "Direct hire")
+    at.run()
+    assert at.session_state["saved_searches"][0]["requisition"]["req_type"] == "Contract"
+
+
+def test_custom_cutoffs_share_and_out_of_range_url():
+    at = run({"role": "Civil engineers", "salary": "999999999", "cuts": "20,35,65,85"})
+    assert next(n.value for n in at.number_input if n.label == "Base salary offered ($ per year)") == 600000
+    assert at.session_state["cut1"] == 20
+    assert at.query_params["cuts"] == "20,35,65,85"

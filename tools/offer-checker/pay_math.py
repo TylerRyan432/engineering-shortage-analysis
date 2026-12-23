@@ -244,8 +244,10 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
             above = "over 90%" if c["share_above"] >= 95 else "under 10%" if c["share_above"] <= 5 \
                 else f"about {c['share_above']:.0f}%"
             share = f"; {above} of filings commit more than {money(c['top'])}"
-        lines.append(f"- Recent H-1B wage filings for this role {c['scope']} ({c['period']}) include "
+        lines.append(f"- Recent LCA wage filings for this role {c['scope']} ({c['period']}) include "
                      f"{', '.join(c['names'])}{share}.")
+        if share:
+            lines.append("- Filing share is interpolated from wage percentiles, not an exact count.")
     if flags:
         real = [f for f in flags if f["level"] != INSUFFICIENT]
         if real:
@@ -274,7 +276,7 @@ def competitor_view(employers: pd.DataFrame, dist: pd.Series | None, top_pay: fl
     share = None
     if dist is not None:
         p, phrase = percentile_of(top_pay, dist)
-        share = (100 - p) if p is not None else (95.0 if phrase.startswith("below") else 5.0)
+        share = (100 - p) if p is not None else None  # no invented tail proportions
     return {"names": names, "filings": int(emp["FILINGS"].sum()), "employers": len(emp),
             "share_above": share}
 

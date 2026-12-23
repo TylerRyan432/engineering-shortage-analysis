@@ -57,6 +57,7 @@ CBSA_URL = ("https://www2.census.gov/programs-surveys/metro-micro/geographies/re
 KEEP = ["CASE_STATUS", "EMPLOYER_NAME", "JOB_TITLE", "SOC_CODE", "FULL_TIME_POSITION",
         "WAGE_RATE_OF_PAY_FROM", "WAGE_RATE_OF_PAY_TO", "WAGE_UNIT_OF_PAY", "WORKSITE_CITY",
         "WORKSITE_COUNTY", "WORKSITE_STATE", "WORKSITE_POSTAL_CODE", "DECISION_DATE"]
+OPTIONAL = ["RECEIVED_DATE", "PW_WAGE_LEVEL", "VISA_CLASS"]
 PER_YEAR = {"YEAR": 1, "HOUR": 2080, "WEEK": 52, "BI-WEEKLY": 26, "MONTH": 12}
 
 STATES = {
@@ -137,6 +138,7 @@ def read_lca(path: Path) -> pd.DataFrame:
     missing = set(KEEP) - set(idx)
     if missing:
         raise SystemExit(f"Unexpected file layout; missing columns: {sorted(missing)}")
+    idx.update({c: header.index(c) for c in OPTIONAL if c in header})
     soc_i, keep, n, t0, blank = idx["SOC_CODE"], [], 0, time.time(), 0
     for row in rows:
         n += 1
@@ -151,10 +153,10 @@ def read_lca(path: Path) -> pd.DataFrame:
                   f"({time.time() - t0:,.0f}s)", flush=True)
         soc = row[soc_i]
         if soc and str(soc)[:7] in OCCUPATIONS:
-            keep.append([row[idx[c]] for c in KEEP])
+            keep.append([row[idx[c]] if c in idx else None for c in KEEP + OPTIONAL])
     wb.close()
     print(f"  scanned {n:,} filings; {len(keep):,} in engineering occupations")
-    return pd.DataFrame(keep, columns=KEEP)
+    return pd.DataFrame(keep, columns=KEEP + OPTIONAL)
 
 
 def norm_county(s) -> str:
@@ -302,6 +304,15 @@ def main():
     summary = summarize(df, period)
     summary.to_csv(TOOL / "competitor_pay.csv", index=False)
     distribution(df, period).to_csv(TOOL / "competitor_pay_dist.csv", index=False)
+    # One row per certified full-time filing; national geography is selected at query time.
+    # No names/addresses of workers, case IDs or other fields are exported.
+    fields = ["AREA", "OCC_CODE", "EMP_KEY", "EMPLOYER_NAME", "JOB_TITLE", "STAFFING", "WAGE",
+              "RECEIVED_DATE", "PW_WAGE_LEVEL", "CASE_STATUS", "VISA_CLASS"]
+    record_export = df.reindex(columns=fields).copy()
+    record_export["RECEIVED_DATE"] = pd.to_datetime(record_export["RECEIVED_DATE"], errors="coerce").dt.strftime("%Y-%m-%d")
+    record_export["OCCUPATION"] = record_export["OCC_CODE"].map(OCCUPATIONS)
+    record_export["PERIOD"] = period
+    record_export.to_csv(TOOL / "competitor_filings.csv.gz", index=False, compression="gzip")
     summary[summary["AREA"] == "99"].to_csv(OUT / "top_employers_national.csv", index=False)
     chart(summary)
     print(f"Done: {len(summary):,} employer rows ({period}) written to {TOOL / 'competitor_pay.csv'}")

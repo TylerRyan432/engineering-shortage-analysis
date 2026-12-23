@@ -3,7 +3,7 @@ Engineering Market Intelligence
 ===============================
 Compensation, talent markets and hiring strategy for engineering searches, from public data:
 BLS Occupational Employment and Wage Statistics (pay percentiles, employment, location quotients,
-industry pay) and DOL H-1B wage filings.
+industry pay) and DOL LCA wage filings.
 
 Run locally (from the repo root):   streamlit run tools/offer-checker/app.py
 """
@@ -21,6 +21,7 @@ import pandas as pd
 import streamlit as st
 
 import pay_math
+from filing_records import aggregate_records, exact_share, filter_records
 
 importlib.reload(pay_math)  # the hosted app can keep an old copy in memory after an update
 
@@ -46,12 +47,19 @@ IND_DATA = HERE / "oews_industry_pay.csv"
 PRESSURE = HERE / "metro_pressure.csv"
 COMP_EMP = HERE / "competitor_pay.csv"
 COMP_DIST = HERE / "competitor_pay_dist.csv"
+COMP_RECORDS = HERE / "competitor_filings.csv.gz"
 GEO = HERE / "metro_geo.csv"
 US_MAP = "https://cdn.jsdelivr.net/npm/vega-datasets@2/data/us-10m.json"
 APP_URL = "https://engineering-offer-checker.streamlit.app/"
 REPO = "https://github.com/TylerRyan432/engineering-shortage-analysis"
 DOL_URL = "https://www.dol.gov/agencies/eta/foreign-labor/performance"
 BLS_URL = "https://www.bls.gov/oes/"
+ECI_DATA = HERE / "eci_wage_growth.json"
+try:
+    eci = json.loads(ECI_DATA.read_text())
+    assert 0 <= float(eci["annual_pct"]) <= 20
+except (OSError, ValueError, KeyError, TypeError, AssertionError):
+    eci = None
 
 NAVY, BLUE, TEAL, AMBER, SLATE, GREY = "#10243B", "#2563EB", "#0D9488", "#D97706", "#F1F5F9", "#8C959F"
 SMALL_SAMPLE = 300
@@ -61,7 +69,12 @@ BADGE = {POSITIONS[0]: "red", POSITIONS[1]: "orange", POSITIONS[2]: "blue", POSI
          SIGNIFICANT: "red", POTENTIAL: "orange", INSUFFICIENT: "gray"}
 
 st.set_page_config(page_title="Engineering Market Intelligence", page_icon=":material/engineering:",
-                   layout="wide")
+                   layout="wide", initial_sidebar_state="collapsed" if st.query_params.get("view") == "briefing" else "expanded")
+# Let metric values wrap instead of cutting off (e.g. "$105–140k" on narrow cards). If Streamlit changes
+# its markup this rule is ignored and the default metric style applies.
+st.markdown("<style>[data-testid='stMetricValue']{font-size:clamp(1.1rem,1.7vw,1.75rem);white-space:normal;overflow:visible;overflow-wrap:anywhere;}"
+            "[data-testid='stMetricValue'] *{white-space:normal;overflow:visible;text-overflow:clip;}</style>",
+            unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +126,19 @@ def load_competitors(version: float = 0.0) -> tuple[pd.DataFrame, pd.DataFrame] 
     return pd.read_csv(COMP_EMP, dtype={"AREA": str}), pd.read_csv(COMP_DIST, dtype={"AREA": str})
 
 
+@st.cache_data
+def load_filing_records(version: float = 0.0) -> pd.DataFrame | None:
+    if not version:
+        return None
+    try:
+        records = pd.read_csv(COMP_RECORDS, dtype={"AREA": str})
+        required = {"AREA", "OCCUPATION", "PERIOD", "EMP_KEY", "EMPLOYER_NAME", "JOB_TITLE",
+                    "STAFFING", "WAGE", "RECEIVED_DATE", "PW_WAGE_LEVEL", "CASE_STATUS"}
+        return records if required.issubset(records.columns) else None
+    except (OSError, ValueError):
+        return None
+
+
 def today_pt() -> date:
     """The hosted server runs on UTC; date reports in Pacific time."""
     try:
@@ -124,30 +150,42 @@ def today_pt() -> date:
 
 REQ_KEYS = {"req_years": 0, "req_work": NOT_SPECIFIED, "req_reloc": NOT_SPECIFIED, "req_cit": NOT_SPECIFIED,
             "req_export": NOT_SPECIFIED, "req_clear": NOT_SPECIFIED, "req_lic": NOT_SPECIFIED, "req_must": "",
-            "req_pref": ""}
+            "req_pref": "", "req_type": NOT_SPECIFIED}
 CUT_KEYS = ("cut1", "cut2", "cut3", "cut4")
-KEEP_STATE = ("scenarios", "recent", "report_scen")
+KEEP_STATE = ("scenarios", "recent", "report_scen", "saved_searches")
 
 
 def settings_to_state(qp_: dict) -> dict:
     """Map link-style settings to the sidebar widgets' session-state keys."""
-    def num(v, d):
+    def num(v, d, lo=20_000, hi=600_000):
         try:
-            return int(float(v))
-        except (TypeError, ValueError):
+            return min(hi, max(lo, int(float(v))))
+        except (TypeError, ValueError, OverflowError):
             return d
+    def rate(v):
+        try:
+            x = float(v)
+            return x if 0 <= x <= 6 else 3.5
+        except (TypeError, ValueError):
+            return 3.5
     band = qp_.get("mode") == "band"
     t_p, t_a = TITLE_ROLES.get(qp_.get("title", ""), (None, None))
     out = {"w_title": qp_.get("title", NO_TITLE), "w_occ": qp_.get("role", t_p or "Civil engineers"),
            "w_metro": qp_.get("metro", "United States"), "w_mode": "Pay band" if band else "Single salary",
-           "w_exp": num(qp_.get("exp"), 0), "w_level": qp_.get("level", list(LEVEL_BANDS)[0]),
+           "w_exp": num(qp_.get("exp"), 0, lo=0), "w_level": qp_.get("level", list(LEVEL_BANDS)[0]),
            "w_occ2": qp_.get("role2", t_a or NO_COMPARE), "w_ind": qp_.get("industry", ALL_IND),
-           "w_growth": float(qp_.get("growth", 3.5)), "w_staff": qp_.get("staffing", "hide") == "hide",
+           "w_growth": rate(qp_.get("growth", 3.5)), "w_aging": "BLS ECI proxy" if qp_.get("aging") == "eci" else "Manual annual rate", "w_staff": qp_.get("staffing", "hide") == "hide",
            "w_view": "Client briefing" if qp_.get("view") == "briefing" else "Consultant workspace"}
     if band:
         out.update({"w_lo": num(qp_.get("salary"), 105_000), "w_hi": num(qp_.get("salary_max"), 140_000)})
     else:
         out["w_offer"] = num(qp_.get("salary"), 105_000)
+    try:
+        link_cuts = tuple(int(x) for x in qp_.get("cuts", "").split(","))
+        if len(link_cuts) == 4 and sorted(set(link_cuts)) == list(link_cuts) and all(1 <= x <= 99 for x in link_cuts):
+            out.update(dict(zip(CUT_KEYS, link_cuts)))
+    except (ValueError, AttributeError):
+        pass
     return out
 
 
@@ -162,8 +200,8 @@ def apply_config(cfg: dict):
     st.session_state["_last_title"] = qp_.get("title", NO_TITLE)
     for key, default in REQ_KEYS.items():
         st.session_state[key] = cfg.get("requisition", {}).get(key, default)
-    for key, v in zip(CUT_KEYS, cfg.get("assumptions", {}).get("positioning_cutoffs", DEFAULT_CUTS)):
-        st.session_state[key] = int(v)
+    for key, v in zip(CUT_KEYS, cfg.get("assumptions", {}).get("positioning_cutoffs", ())):
+        st.session_state[key] = min(99, max(1, int(v)))
     st.session_state["_loaded_from"] = cfg
 
 
@@ -175,7 +213,7 @@ def config_label(cfg: dict) -> str:
 
 
 def reset_all():
-    for key in [k_ for k_ in st.session_state.keys() if k_ not in ("scenarios",)]:
+    for key in [k_ for k_ in st.session_state.keys() if k_ not in ("scenarios", "saved_searches")]:
         del st.session_state[key]
     st.query_params.clear()
 
@@ -243,6 +281,7 @@ d = load(stamp(DATA))
 ind = load_industry(stamp(IND_DATA))
 pressure = load_pressure(stamp(PRESSURE))
 competitors = load_competitors(stamp(COMP_EMP) + stamp(COMP_DIST))
+filing_records = load_filing_records(stamp(COMP_RECORDS))
 geo = load_geo(stamp(GEO))
 GEO_BY_AREA = {} if geo is None else geo.set_index("AREA").to_dict("index")
 RPP_YEAR = int(geo["RPP_YEAR"].dropna().max()) if geo is not None and "RPP_YEAR" in geo and geo["RPP_YEAR"].notna().any() else None
@@ -319,11 +358,25 @@ with sb.expander("Advanced settings"):
                              "all industries. BLS publishes industry pay nationally only, so this is modeled.")
     months = months_since_survey(year)
     st.session_state["w_growth"] = min(max(float(st.session_state.get("w_growth", 3.5)), 0.0), 6.0)
-    growth = st.slider("Wage growth since the BLS survey (% a year)", 0.0, 6.0, step=0.5, key="w_growth",
-                       help="BLS pay data are for May of the survey year. This ages them to today. Set to 0 to "
-                            "use the published figures as-is.")
+    aging_opts = ["Manual annual rate"] + (["BLS ECI proxy"] if eci else [])
+    aging_mode = kselect(st, "Wage aging method", aging_opts, "w_aging", aging_opts[0])
+    manual_growth = st.slider("Wage growth since the BLS survey (% a year)", 0.0, 6.0, step=0.5, key="w_growth",
+                              disabled=aging_mode == "BLS ECI proxy",
+                              help="Manual assumption. Set to 0 to use the published figures as-is.")
+    if eci:
+        st.caption(f"[BLS ECI: {eci['annual_pct']:.1f}%]({eci['source']}) — civilian wages and salaries, "
+                   f"12 months ending {eci['period']} (not seasonally adjusted). National proxy, not engineering-specific.")
+    else:
+        st.caption("ECI snapshot not available; use a manual assumption.")
+    growth = float(eci["annual_pct"]) if aging_mode == "BLS ECI proxy" else manual_growth
     age = (1 + growth / 100) ** (months / 12)
-    st.caption(f"{months} months since May {year}: BLS figures × {age:.3f}.")
+    aging_desc = (f"BLS ECI proxy ({eci['period']}, {growth:.1f}% annual wage growth)" if aging_mode == "BLS ECI proxy"
+                  else f"manual annual assumption ({growth:.1f}%)")
+    st.caption(f"{months} months since May {year}: BLS figures × {age:.3f}. "
+               f"Using {aging_desc}; modeled, not measured cumulative growth.")
+    if aging_mode == "BLS ECI proxy":
+        st.caption(f"Manual comparison: × {(1 + manual_growth / 100) ** (months / 12):.3f}. "
+                   "The ECI snapshot is refreshed in the repository, not live.")
     st.markdown("**Market positioning cutoffs (percentiles)**")
     for key_, v_ in zip(CUT_KEYS, DEFAULT_CUTS):
         st.session_state.setdefault(key_, v_)
@@ -345,6 +398,9 @@ with sb.expander("Requisition details (optional)"):
     for key_, v_ in REQ_KEYS.items():
         st.session_state.setdefault(key_, v_)
     years_req = st.number_input("Years of experience required (0 = not specified)", 0, 40, step=1, key="req_years")
+    employment_type = st.selectbox("Employment type", [NOT_SPECIFIED, "Direct hire", "Contract", "Contract-to-hire"], key="req_type")
+    if employment_type in ("Contract", "Contract-to-hire"):
+        st.caption("The benchmark is annual employee wages, not contractor bill rates. Use Tools for hourly equivalents and margins.")
     work = st.selectbox("Work arrangement", [NOT_SPECIFIED, "On-site", "Hybrid", "Remote"], key="req_work")
     relocation = st.selectbox("Relocation assistance", [NOT_SPECIFIED, "Offered", "Not offered"], key="req_reloc")
     citizenship = st.selectbox("U.S. citizenship (verify with the client)", [NOT_SPECIFIED, "Required", "Not required"],
@@ -362,7 +418,7 @@ with sb.expander("Requisition details (optional)"):
     pref_list = [x.strip() for x in pref_txt.splitlines() if x.strip()]
     must_haves, preferred = len(must_list), len(pref_list)
 req_entered = (years_req > 0 or must_haves > 0 or any(v != NOT_SPECIFIED for v in
-               (work, relocation, citizenship, export_control, clearance, license_req)))
+               (work, relocation, citizenship, export_control, clearance, license_req, employment_type)) or preferred > 0)
 
 with sb.expander("Employer filings filters"):
     st.session_state.setdefault("w_staff", True)
@@ -384,8 +440,12 @@ if expected:
     qp["exp"] = str(int(expected))
 if not hide_staff:
     qp["staffing"] = "show"
-if growth != 3.5:
-    qp["growth"] = str(growth)
+if manual_growth != 3.5:
+    qp["growth"] = str(manual_growth)
+if aging_mode == "BLS ECI proxy":
+    qp["aging"] = "eci"
+if cuts != DEFAULT_CUTS:
+    qp["cuts"] = ",".join(map(str, cuts))
 if view == "Client briefing":
     qp["view"] = "briefing"
 try:
@@ -408,6 +468,11 @@ with sb.expander("Saved searches"):
                   help="Restores the pay setup. Requisition details are not part of recent searches.")
     else:
         st.caption("Recent searches appear here as you work.")
+    saved_searches = st.session_state.setdefault("saved_searches", [])
+    if saved_searches:
+        saved_idx = st.selectbox("Search copies in this session", range(len(saved_searches)),
+                                 format_func=lambda i: f"{i+1}. {config_label(saved_searches[i])}")
+        st.button("Open search copy", on_click=apply_config, args=(saved_searches[saved_idx],))
     st.caption("Save the full setup (including requisition details) as a file to reopen later or on another device.")
     upl = st.file_uploader("Open a saved search file", type=["json"], key="cfg_upload")
     if upl is not None:
@@ -676,10 +741,10 @@ comp_for_note, employer_line = None, None
 if comp and comp["view"] and comp["view"]["filings"] >= 5 and not visa_context:
     comp_for_note = {**comp["view"], "scope": comp["scope"], "period": comp["period"], "top": ref_pay}
     v_ = comp["view"]
-    employer_line = (f"{v_['employers']:,} employers filed {v_['filings']:,} H-1B wage filings for this role "
+    employer_line = (f"{v_['employers']:,} employers filed {v_['filings']:,} LCA wage filings for this role "
                      f"{comp['scope']} ({comp['period']}), including " + ", ".join(v_["names"]) + ".")
     if v_["share_above"] is not None:
-        employer_line += f" About {v_['share_above']:.0f}% commit more than {money(ref_pay)}."
+        employer_line += f" Estimated {v_['share_above']:.0f}% above {money(ref_pay)} (interpolated, not an exact count)."
     employer_line += " These are wage filings for visa workers, not open jobs or hires."
     if v_["filings"] < 20:
         employer_line += " Small sample: treat these as examples of specific employers' offers, not a market rate."
@@ -728,21 +793,21 @@ def summary_note() -> str:
 
 
 def kpi_items() -> list[tuple[str, str, str]]:
-    return [("Proposed compensation", krange(band_lo, band_hi) if is_band else k(offer),
-             "Pay band" if is_band else "Single salary"),
-            ("Expected hiring salary", k(expected) if expected else "Not set",
-             exp_cov[1].replace("at the ", "") if expected else
-             (f"Midpoint {k(ref_pay)} used for illustration" if is_band else "Offer used")),
-            ("Market median", k(median), f"BLS published {k(row['A_MEDIAN'])} (May {year})"),
-            ("Market percentile", f"{tight(cov['lo_label'])}–{tight(cov['hi_label'])}" if is_band
-             else tight(cov["hi_label"]), pos),
-            ("Employed in this role", f"{emp:,.0f}" if pd.notna(emp) else "n/a",
-             "Nationally" if metro == "United States" else "In this metro")]
+    items = [("Proposed pay", krange(band_lo, band_hi) if is_band else k(offer),
+              "Annual base salary band" if is_band else "Annual base salary")]
+    if expected or is_band:
+        items.append(("Expected pay" if expected else "Band midpoint", k(expected or ref_pay),
+                      exp_cov[1].replace("at the ", "") if expected else "Illustrative only"))
+    items.extend([
+        ("Modeled median" if factor != 1 else "BLS median", k(median), f"Published: {k(row['A_MEDIAN'])}"),
+        ("Pay percentile", f"{tight(cov['lo_label'])}–{tight(cov['hi_label'])}" if is_band
+         else tight(cov["hi_label"]), "Estimated range" if is_band else "Estimated position"),
+        ("People employed", f"{emp:,.0f}" if pd.notna(emp) else "n/a",
+         "Nationally" if metro == "United States" else "In this metro")])
+    return items
 
 
-def pdf_bytes(detailed: bool = False, contact: str = "") -> bytes | None:
-    if not HAS_PDF:
-        return None
+def report_context(detailed: bool = False, contact: str = "") -> dict:
     pts = [("Median" if p == 50 else ordinal(p), row[c] * factor) for c, p in PCT_COLS.items() if pd.notna(row[c])]
     lr = (pay_at(level_band[0], row, factor), pay_at(level_band[1], row, factor)) if level_band else None
     srcb = briefing_sourcing()
@@ -761,13 +826,17 @@ def pdf_bytes(detailed: bool = False, contact: str = "") -> bytes | None:
                  f"U.S. Department of Labor, OFLC LCA disclosure data ({comp['period'] if comp and comp.get('period') else 'latest'}): "
                  "employer wage filings."],
         qualifications=[
-            f"Market figures are aged from May {year} to today at {growth:.1f}% a year (modeled); BLS published "
+            f"Market figures are aged from May {year} to today using {aging_desc} (modeled); BLS published "
             f"median: {money(row['A_MEDIAN'])}.",
+            *(([f"ECI source: {eci['source']}. The annual rate is extrapolated, not an engineering-specific index."])
+              if aging_mode == "BLS ECI proxy" else []),
+            *(([f"Employment type: {employment_type}. The benchmark is employee wages, not contractor bill rates."])
+              if employment_type != NOT_SPECIFIED else []),
             "BLS pay includes base wages and incentive pay; it excludes overtime, nonproduction bonuses, equity "
             "and benefits, and covers all experience levels.",
             "Seniority ranges and requisition flags are rules of thumb. Nothing here predicts time to fill or "
             "offer acceptance."],
-        link=share_link, contact=contact.strip(), report_date=today_pt(), detailed=detailed)
+        link=APP_URL + "?" + urlencode({**qp, "view": "briefing"}), contact=contact.strip(), report_date=today_pt(), detailed=detailed)
     if detailed:
         ctx["percentiles"] = [[lbl, money(row[c]), money(row[c] * factor)] for c, lbl in
                               zip(PCT_COLS, ("10th", "25th", "Median", "75th", "90th")) if pd.notna(row[c])]
@@ -801,7 +870,11 @@ def pdf_bytes(detailed: bool = False, contact: str = "") -> bytes | None:
             "Seniority bands: entry 10th-25th, intermediate 25th-50th, senior 50th-75th, lead 75th-90th (rule of thumb).",
             "Sourcing priority combines where the pay ranks in each metro with workforce size and BLS location quotient; "
             "employed workers are not the same as available candidates."]
-    return report.build_pdf(ctx)
+    return ctx
+
+
+def pdf_bytes(detailed: bool = False, contact: str = "") -> bytes | None:
+    return report.build_pdf(report_context(detailed, contact)) if HAS_PDF else None
 
 
 def current_config() -> dict:
@@ -811,7 +884,9 @@ def current_config() -> dict:
         "app": "Engineering Market Intelligence", "version": "1.0", "saved_at": datetime.now().isoformat(timespec="minutes"),
         "settings": dict(qp),
         "requisition": {key_: st.session_state.get(key_, v_) for key_, v_ in REQ_KEYS.items()},
-        "assumptions": {"wage_growth_pct_per_year": growth, "positioning_cutoffs": list(cuts),
+        "assumptions": {"wage_growth_pct_per_year": growth, "aging_method": aging_mode,
+                        "eci_period": eci["period"] if aging_mode == "BLS ECI proxy" else None,
+                        "positioning_cutoffs": list(cuts),
                         "hide_staffing_firms": hide_staff},
         "data_vintage": {"oews": f"May {year}", "lca": period_},
         "findings": {"assessed_figure": round(ref_pay), "assessed_label": ref_label,
@@ -821,14 +896,27 @@ def current_config() -> dict:
     }
 
 
+# Preserve a full snapshot separately before exploring a variation.
+with sb.expander("Save or duplicate current search"):
+    cfg_now = current_config()
+    st.download_button("Save full search file", json.dumps(cfg_now, indent=2, default=str),
+                       file_name="engineering_search.json", mime="application/json",
+                       help="Contains private requisition details. Keep it private.")
+    if st.button("Duplicate this search", help="Save an independent session copy, then edit the current setup."):
+        copies = st.session_state.setdefault("saved_searches", [])
+        copies.insert(0, cfg_now)
+        del copies[12:]
+        st.rerun()
+
+
 def export_buttons(key: str):
     e1, e2 = st.columns([1, 2])
-    rtype = e1.radio("Report", ["One-page", "Detailed"], horizontal=True, key=f"rtype_{key}",
-                     help="One-page: the executive assessment. Detailed adds percentiles, occupation comparison, "
+    rtype = e1.radio("Report", ["Executive", "Detailed"], horizontal=True, key=f"rtype_{key}",
+                     help="Executive: the concise assessment (length depends on findings). Detailed adds percentiles, occupation comparison, "
                           "requisition detail, sourcing, selected scenarios and methods.")
     contact = e2.text_input("Consultant contact for the report (optional)", key=f"contact_{key}",
                             placeholder="Name · email · phone", help="Printed on the report only; not saved or shared.")
-    b1, b2 = st.columns(2)
+    b1, b2, b3 = st.columns(3)
     pdf = pdf_bytes(detailed=rtype == "Detailed", contact=contact)
     fname = "market_assessment_" + "".join(ch if ch.isalnum() else "_" for ch in f"{role_label}_{where}")[:60].strip("_")
     if pdf:
@@ -841,6 +929,14 @@ def export_buttons(key: str):
                               {"Metric": "BLS published median", "Value": money(row["A_MEDIAN"]), "Note": f"May {year}"}])
     b2.download_button("Download key metrics (CSV)", metrics.to_csv(index=False).encode(),
                        file_name=fname + ".csv", mime="text/csv", key=f"csv_{key}")
+    from html_report import build_html
+    b3.download_button("Download printable HTML", build_html(report_context(rtype == "Detailed", contact)),
+                       file_name=fname + ".html", mime="text/html", key=f"html_{key}",
+                       help="Open the downloaded file in a browser and print or save as PDF.")
+    client_link = APP_URL + "?" + urlencode({**qp, "view": "briefing"})
+    st.caption("Client briefing link (pay setup only; excludes requisition details):")
+    st.code(client_link, language=None)
+    st.caption("Reports may include entered requisition assumptions and contact details. Review before sharing.")
 
 
 def render_briefing():
@@ -849,12 +945,12 @@ def render_briefing():
     st.markdown(" · ".join([where, f"BLS occupation: {occ.lower()}"] +
                            ([level.split(" (")[0] + " level"] if level_band else []) +
                            [f"{today_pt():%B %d, %Y}"]) + "  \n" + badge(pos))
-    cols = st.columns(4)
-    for c, (a, b, n) in zip(cols, kpi_items()[:4]):
+    st.caption(f"Benchmark: BLS May {year} · {aging_desc}" + (" · industry adjustment (modeled)" if prem else ""))
+    cols = st.columns(len(kpi_items()))
+    for c, (a, b, n) in zip(cols, kpi_items()):
         with c, card():
             st.metric(a, b)
             st.caption(n)
-    show(st.altair_chart, chart(row, factor))
     with card():
         st.markdown("##### What the market data shows")
         st.markdown(p1)
@@ -862,6 +958,7 @@ def render_briefing():
             r2 = area_row(occ2)
             b2 = band_coverage(band_lo, band_hi, r2, age * (premium_for(occ2) or 1.0))
             st.markdown(f"Measured against {occ2.lower()}, the same pay {b2['span'] if is_band else 'lands ' + b2['hi_phrase']}.")
+    show(st.altair_chart, chart(row, factor))
     with card():
         st.markdown("##### Principal search constraints")
         if real_flags:
@@ -889,7 +986,7 @@ def render_briefing():
             st.markdown(employer_line)
     export_buttons("brief")
     st.caption(f"Sources: BLS Occupational Employment and Wage Statistics (May {year}); U.S. Department of Labor "
-               "H-1B wage filings. Market figures are aged to today (modeled) and cover all experience levels; BLS "
+               "LCA wage filings. Market figures are aged to today (modeled) and cover all experience levels; BLS "
                "pay excludes overtime, nonproduction bonuses, equity and benefits. Seniority ranges and constraint "
                "flags are rules of thumb. Nothing here predicts time to fill or offer acceptance.")
 
@@ -937,28 +1034,16 @@ tabs = st.tabs(["Overview", "Requisition", "Talent markets", "Employers", "Scena
 # Overview
 # ===========================================================================
 with tabs[0]:
-    m = st.columns(5)
-    with m[0], card():
-        st.metric("Proposed compensation", krange(band_lo, band_hi) if is_band else k(offer))
-        st.caption("Pay band" if is_band else "Single salary")
-    with m[1], card():
-        if expected:
-            st.metric("Expected hiring salary", k(expected))
-            st.caption(f"{exp_cov[1].capitalize()}")
-        else:
-            st.metric("Expected hiring salary", "Not set")
-            st.caption(f"Band midpoint {k(ref_pay)} used for illustration" if is_band else "The offer is used")
-    with m[2], card():
-        st.metric("Market median" + (" (adjusted)" if age > 1 or prem else ""), k(median))
-        st.caption(f"BLS published, May {year}: {k(row['A_MEDIAN'])}")
-    with m[3], card():
-        st.metric("Market percentile", f"{tight(cov['lo_label'])}–{tight(cov['hi_label'])}" if is_band
-                  else tight(cov["hi_label"]))
-        st.caption("Band range (calculated)" if is_band else "Calculated estimate")
-    with m[4], card():
-        st.metric("Employed in this role", f"{emp:,.0f}" if pd.notna(emp) else "n/a")
-        st.caption("Nationally" if metro == "United States" else "In this metro (BLS)")
-
+    st.caption(f"Benchmark: BLS May {year} · {aging_desc}" + (" · industry adjustment (modeled)" if prem else ""))
+    items = kpi_items()
+    for col, (label, value, note) in zip(st.columns(len(items)), items):
+        with col, card():
+            st.metric(label, value)
+            st.caption(note)
+    with card():
+        st.markdown("##### Compensation takeaway")
+        st.markdown(p1)
+    st.caption("For client-ready PDF and CSV reports, open the export section below.")
     show(st.altair_chart, chart(row, factor))
     legend = ["Navy ticks: BLS percentiles (aged to today)" if age > 1 else "Navy ticks: BLS percentiles",
               "blue: proposed pay"]
@@ -971,10 +1056,9 @@ with tabs[0]:
     # ---- Consultant interpretation ----
     with card():
         st.markdown("##### Consultant interpretation")
-        st.markdown("**1. Compensation.** " + p1)
-        st.markdown("**2. Requirements.** " + p2 + ("" if req_entered else
+        st.markdown("**Requirements.** " + p2 + ("" if req_entered else
                     " Add them under Requisition details in the sidebar to check what may constrain the search."))
-        st.markdown("**3. To discuss with the client.**\n" + "\n".join(f"- {t}" for t in actions))
+        st.markdown("**To discuss with the client.**\n" + "\n".join(f"- {t}" for t in actions))
         st.caption(evidence_txt)
 
     if level_band:
@@ -1019,7 +1103,7 @@ with tabs[0]:
 # ===========================================================================
 with tabs[3]:
     st.markdown(f"#### Recent employer wage filings: {occ.lower()}, {where}")
-    st.caption("U.S. Department of Labor H-1B wage filings (LCA disclosure data). Each is the wage an employer "
+    st.caption("U.S. Department of Labor LCA disclosure data (H-1B/H-1B1/E-3). Certified, full-time filings only. Each records the wage an employer "
                "committed to pay a visa worker. **These are filings, not open jobs, accepted offers or completed "
                "hires.**")
     if comp is None:
@@ -1030,19 +1114,53 @@ with tabs[3]:
         e_rows, view_e = comp["rows"], comp["view"]
         if view_e is not None:
             scope, period, view = comp["scope"], comp["period"], view_e
+            recs = None
+            if filing_records is not None:
+                recs = filing_records[(filing_records["OCCUPATION"] == occ) & (filing_records["PERIOD"] == period)]
+                if scope == "locally":
+                    recs = recs[recs["AREA"] == str(row["AREA"])]
+                if hide_staff:
+                    recs = recs[~recs["STAFFING"].astype(bool)]
+                # Never use an incomplete or mismatched record snapshot.
+                if len(recs) != view["filings"]:
+                    recs = None
             f1, f2 = st.columns([2, 1])
-            title_q = f1.text_input("Filter by job title (contains)", "",
-                                    help="Matches each employer's most common title in its filings.")
+            title_q = f1.text_input("Filter by job title" if recs is not None else "Filter by typical job title", "",
+                                    help="Matches individual filings." if recs is not None else
+                                    "Matches each employer's most common title, not individual filings.")
             min_f = f2.number_input("Minimum filings per employer", 1, 50, 1, 1)
-            msg = (f"{view['employers']:,} employers filed {view['filings']:,} H-1B wage filings for this role "
-                   f"{scope} ({period}).")
-            if view["share_above"] is not None:
-                msg += f" **About {view['share_above']:.0f}% commit more than {ref_label.lower()}** ({md_money(ref_pay)})."
-            st.markdown(msg)
-            tbl = e_rows.sort_values("FILINGS", ascending=False)
-            if title_q.strip():
-                tbl = tbl[tbl["TOP_TITLE"].str.contains(title_q.strip(), case=False, na=False)]
-            tbl = tbl[tbl["FILINGS"] >= min_f]
+            if recs is not None:
+                levels_ = sorted(recs["PW_WAGE_LEVEL"].fillna("Not reported").astype(str).unique())
+                chosen_levels = st.multiselect("DOL prevailing wage level (not seniority)", levels_)
+                dates_ = pd.to_datetime(recs["RECEIVED_DATE"], errors="coerce").dropna()
+                chosen_dates = None
+                if not dates_.empty and st.checkbox("Filter by filing received date"):
+                    chosen_dates = st.date_input("Date range", (dates_.min().date(), dates_.max().date()),
+                                                 min_value=dates_.min().date(), max_value=dates_.max().date())
+                filtered = filter_records(recs, title_q, chosen_levels, chosen_dates, min_f)
+                tbl = aggregate_records(filtered)
+                st.markdown(f"**{len(tbl):,} matching employers** · **{len(filtered):,} matching certified filings**")
+                share_ = exact_share(filtered, ref_pay)
+                if share_ is not None:
+                    st.caption(f"{share_:.1f}% of matching filing wage amounts exceed {money(ref_pay)} (exact record count).")
+                if 0 < len(filtered) < 20:
+                    st.warning("Small matching sample; use as individual examples, not a market rate.")
+                st.caption("Status: certified only. DOL wage level is an administrative prevailing-wage classification, not an experience measurement.")
+            else:
+                tbl = e_rows.sort_values("FILINGS", ascending=False)
+                if title_q.strip():
+                    tbl = tbl[tbl["TOP_TITLE"].str.contains(title_q.strip(), case=False, na=False, regex=False)]
+                tbl = tbl[tbl["FILINGS"] >= min_f]
+                st.markdown(f"**{len(tbl):,} matching employers** · {int(tbl['FILINGS'].sum()):,} total filings "
+                            "across those employers (all titles).")
+                if title_q.strip() or min_f > 1:
+                    st.caption("Exact matching-filing counts and wage distributions are unavailable in these employer summaries.")
+                st.caption("Received-date and wage-level filters require the regenerated record-level file. Status: certified only.")
+            with st.expander("Broader occupation benchmark (before table filters)", expanded=not (title_q.strip() or min_f > 1)):
+                st.markdown(f"{view['employers']:,} employers · {view['filings']:,} filings {scope} ({period}).")
+                if view["share_above"] is not None:
+                    st.markdown(f"Estimated share above {md_money(ref_pay)}: **{view['share_above']:.0f}%** "
+                                "(interpolated from published filing-distribution percentiles, not an exact count).")
             lead_share = e_rows.sort_values("FILINGS", ascending=False)["FILINGS"].iat[0] / view["filings"]
             warn = []
             if view["filings"] < 20:
@@ -1055,7 +1173,7 @@ with tabs[3]:
                 warn.append("this role has citizenship or export-control requirements, so visa filings are context "
                             "rather than direct competitors, and they are left out of the client summary")
             if warn:
-                st.warning("; ".join(w[0].upper() + w[1:] for w in warn) + ".")
+                st.warning("Broader occupation sample: " + "; ".join(w[0].upper() + w[1:] for w in warn) + ".")
             out = pd.DataFrame({
                 "Employer": tbl["EMPLOYER"], "Filings": tbl["FILINGS"].astype(int),
                 "Median filed wage": tbl["WAGE_MEDIAN"].round(-2), "Lowest": tbl["WAGE_MIN"].round(-2),
@@ -1070,8 +1188,10 @@ with tabs[3]:
             st.caption(f"Employer rows are summaries of each employer's filings; record-level detail is in the "
                        f"[DOL disclosure files]({DOL_URL}). Only visa-sponsoring employers appear, so defense and "
                        "ITAR-restricted employers are under-represented, and seniority varies within each employer's "
-                       "filings. Not adjusted for industry or to today. The 'commit more than' share covers all "
-                       "filings shown, before the title filter.")
+                       "filings. Not adjusted for industry or to today. " +
+                       ("Counts and wage ranges use the matching individual records. " if recs is not None else
+                        "Counts and wage ranges cover all titles at each matching employer. ") +
+                       "The broader benchmark is independent of the table filters.")
         else:
             st.caption("No filings for this role here.")
 
@@ -1079,7 +1199,7 @@ with tabs[3]:
 # Overview: copy-ready summary (after employers so it can cite them)
 # ===========================================================================
 with tabs[0]:
-    with st.expander("Copy-ready client summary, PDF report and data", expanded=False):
+    with st.expander("Client summary, PDF report and data", expanded=True):
         note = summary_note()
         try:
             st.code(note, language=None, wrap_lines=True)
@@ -1170,7 +1290,11 @@ with tabs[2]:
                        "changes that policy or candidates move at their own cost.")
         if smode == "Remote hiring" and work in ("On-site", "Hybrid"):
             st.warning(f"The role is **{work.lower()}**, so remote sourcing only applies if the client allows it.")
-        st.caption(("Candidates relocate to the hiring location. " if smode == "National relocation" else
+        if smode == "National relocation" and metro == "United States":
+            st.info("Choose a hiring metro for a relocation assessment. Until then, this is national market exploration "
+                    "only; distance and hiring-metro purchasing power are not available.")
+        st.caption(("Candidates would relocate to the selected hiring metro. " if smode == "National relocation" and metro != "United States" else
+                    "National market exploration; no destination assumed. " if smode == "National relocation" else
                     "Candidates stay where they live. ") + f"Pay is ranked against each metro's own market for "
                    f"{occ.lower()}, using {ref_label.lower()} ({md_money(ref_pay)})"
                    + (" with the same industry adjustment." if prem else "."))
@@ -1199,6 +1323,13 @@ with tabs[2]:
                 view_t = view_t.sort_values(sort_by, ascending=False)
             elif sort_by == "Distance (mi)":
                 view_t = view_t.sort_values(sort_by)
+            st.markdown("##### Compare up to three metros")
+            selected = st.multiselect("Select metros", view_t["Metro"].unique().tolist(),
+                                      max_selections=3, key="metro_compare")
+            if selected:
+                comparison = view_t[view_t["Metro"].isin(selected)]
+                show(st.dataframe, comparison, hide_index=True, column_config=money_cfg)
+                st.caption("The same assessed pay is compared in every metro. Workforce counts are not available candidates.")
             show(st.dataframe, view_t, hide_index=True, column_config=money_cfg)
             st.download_button("Download this table (CSV)", view_t.to_csv(index=False).encode(),
                                file_name=f"talent_markets_{occ.split()[0].lower()}.csv", mime="text/csv")
@@ -1231,7 +1362,7 @@ with tabs[4]:
                 "row": {"Occupation": occ, "Location": where,
                         "Compensation": krange(band_lo, band_hi) if is_band else k(offer),
                         "Expected hiring salary": k(expected) if expected else "Not set",
-                        "Work arrangement": work, "Relocation": relocation,
+                        "Employment type": employment_type, "Work arrangement": work, "Relocation": relocation,
                         "Experience required": f"{years_req}+ years" if years_req else NOT_SPECIFIED,
                         "Must-have skills": str(must_haves) if must_haves else "–",
                         "Assessed figure": f"{k(ref_pay)}" + (" (midpoint)" if ref_illustrative else ""),
@@ -1246,8 +1377,12 @@ with tabs[4]:
     name = a1.text_input("Name for the current setup", default_name)
     if a2.button("Save as baseline" if not scen else "Save as alternative", type="primary",
                  disabled=len(scen) >= 4):
-        scen.append(snapshot(name))
-        st.rerun()
+        candidate = name.strip() or default_name
+        if candidate in [sc["name"] for sc in scen]:
+            st.warning("Use a unique scenario name.")
+        else:
+            scen.append(snapshot(candidate))
+            st.rerun()
     if len(scen) >= 4:
         st.caption("Four scenarios saved (a baseline and three alternatives). Delete one to add another.")
 
@@ -1284,7 +1419,12 @@ with tabs[4]:
                    help="Puts this scenario's settings back in the sidebar.")
         if c2_.button("Duplicate", disabled=len(scen) >= 4):
             dup = json.loads(json.dumps(scen[idx], default=str))
-            dup["name"] = f"{scen[idx]['name']} (copy)"
+            base_name = f"{scen[idx]['name']} (copy)"
+            dup["name"] = base_name
+            i = 2
+            while dup["name"] in names:
+                dup["name"] = f"{base_name} {i}"
+                i += 1
             scen.append(dup)
             st.rerun()
         if c3_.button("Delete"):
@@ -1296,7 +1436,14 @@ with tabs[4]:
         r1_, r2_ = st.columns([2, 1])
         new_name = r1_.text_input("Rename the selected scenario", scen[idx]["name"], key=f"rename_{idx}")
         if r2_.button("Rename") and new_name.strip():
-            scen[idx]["name"] = new_name.strip()
+            if new_name.strip() in [sc["name"] for i, sc in enumerate(scen) if i != idx]:
+                st.warning("Use a unique scenario name.")
+            else:
+                scen[idx]["name"] = new_name.strip()
+                st.rerun()
+        if st.button("Update selected scenario from current setup", disabled=idx == 0,
+                     help="Edit the search setup, then replace this alternative with the recalculated results. Baseline is protected."):
+            scen[idx] = snapshot(scen[idx]["name"])
             st.rerun()
         st.session_state["report_scen"] = st.multiselect(
             "Include in the detailed PDF report", names, default=[n for n in st.session_state.get("report_scen", names)
@@ -1441,7 +1588,9 @@ with tabs[6]:
          "Pay percentiles, employment, location quotients by metro", "Vintage": f"May {year}", "Evidence type": "Published"},
         {"Source": "BLS OEWS national industry-specific estimates", "Used for": "Industry pay adjustment",
          "Vintage": f"May {year}", "Evidence type": "Published, applied locally as a model"},
-        {"Source": "DOL OFLC LCA (H-1B) disclosure data", "Used for": "Employer wage filings",
+        {"Source": "BLS Employment Cost Index (wages and salaries)", "Used for": "Optional national wage-aging proxy",
+         "Vintage": eci["period"] if eci else "not loaded", "Evidence type": "Published rate applied as a model"},
+        {"Source": "DOL OFLC LCA (H-1B/H-1B1/E-3) disclosure data", "Used for": "Employer wage filings",
          "Vintage": period_txt, "Evidence type": "Public filings (not vacancies or hires)"},
         {"Source": "U.S. Census Bureau 2023 Gazetteer (CBSA)", "Used for": "Map locations and distances",
          "Vintage": "2023 metro definitions" if geo is not None else "not loaded", "Evidence type": "Published"},
@@ -1464,8 +1613,10 @@ with tabs[6]:
 - **What BLS counts as pay:** base wages plus incentive pay such as production bonuses and commissions. It excludes
   overtime, nonproduction bonuses (such as year-end or signing bonuses), equity and employer-paid benefits. The BLS
   distribution covers everyone employed in the role, which is not the same as the offers recruiters see.
-- **Aging:** figures are scaled from May {year} to today at the growth rate set in Advanced settings (default 3.5% a
-  year). The published BLS figure is always shown alongside.
+- **Aging:** figures are scaled from May {year} to today using {aging_desc}. The manual default is 3.5%;
+  the optional ECI method uses the most recent bundled 12-month wage-growth observation as a constant annual proxy.
+  This extrapolates the rate, not the observed cumulative change, and does not measure engineering-specific wages.
+  The published BLS figure is always shown alongside.
 - **Industry adjustment:** BLS publishes pay by industry (4-digit NAICS) nationally only. The local distribution is
   scaled by the industry's national median for the role divided by the all-industry median, which assumes the
   industry gap is similar everywhere.

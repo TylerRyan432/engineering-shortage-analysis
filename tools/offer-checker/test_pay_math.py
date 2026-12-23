@@ -295,3 +295,9 @@ def test_prepare_geo_parsers(tmp_path):
                    'RPPs: Goods,Percent,104.0,104.2\n')
     r, yr = prepare_geo.read_rpp(rz)
     assert yr == "2024" and r.to_dict("records") == [{"AREA": "31080", "RPP": 117.6}]
+
+
+def test_competitor_share_does_not_invent_outside_quantiles():
+    emp = pd.DataFrame({"EMPLOYER": ["A"], "FILINGS": [5], "WAGE_MEDIAN": [95000]})
+    assert competitor_view(emp, ROW, 10_000)["share_above"] is None
+    assert competitor_view(emp, ROW, 500_000)["share_above"] is None

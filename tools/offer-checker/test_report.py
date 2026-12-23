@@ -32,3 +32,14 @@ def test_pdf_handles_single_salary_and_no_optional_sections():
 
 def test_clean_maps_unicode_and_markdown():
     assert clean("**\\$105–140k** × “a”") == '$105-140k x "a"'
+
+
+def test_printable_report_is_self_contained_and_escapes_input():
+    from html_report import build_html
+    html = build_html(dict(CTX, contact="<script>alert(1)</script>", detailed=True)).decode()
+    assert html.startswith("<!doctype html>")
+    assert "@media print" in html
+    assert "&lt;script&gt;" in html
+    assert "<script>" not in html
+    assert "$172,000" in html
+    assert "Recommended actions" in html
