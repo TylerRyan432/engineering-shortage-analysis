@@ -1,0 +1,127 @@
+NAICS,INDUSTRY,OCC_CODE,OCCUPATION,TOT_EMP,A_PCT10,A_PCT25,A_MEDIAN,A_PCT75,A_PCT90,PREMIUM,YEAR
+3364,Aerospace product & parts manufacturing,17-2011,Aerospace engineers,25900.0,88750,107660,137030,170030,207710,1.015337877889745,2025
+3364,Aerospace product & parts manufacturing,11-9041,Architectural & engineering managers,11760.0,136740,169310,192800,220610,268150,1.125707946517195,2025
+3364,Aerospace product & parts manufacturing,17-2051,Civil engineers,1600.0,96970,107680,134690,164900,202500,1.335680285600952,2025
+3364,Aerospace product & parts manufacturing,17-2071,Electrical engineers,8950.0,97160,110900,141160,171950,209480,1.170189836690707,2025
+3364,Aerospace product & parts manufacturing,17-2072,Electronics engineers,5500.0,101920,127150,148750,177900,212220,1.1422976501305484,2025
+3364,Aerospace product & parts manufacturing,17-2199,"Engineers, all other",5400.0,63990,98660,124340,143620,170890,1.0114699422435531,2025
+3364,Aerospace product & parts manufacturing,17-2081,Environmental engineers,290.0,95730,110850,129490,158460,165740,1.208944076183363,2025
+3364,Aerospace product & parts manufacturing,17-2112,Industrial engineers,25680.0,81360,98350,107170,131930,164870,1.0461733697774307,2025
+3364,Aerospace product & parts manufacturing,17-3013,Mechanical drafters,1200.0,65530,84150,108350,133420,143360,1.514325646401118,2025
+3364,Aerospace product & parts manufacturing,17-2141,Mechanical engineers,12060.0,81960,99760,112900,149430,172670,1.0844299298818558,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-3011,Architectural & civil drafters,1850.0,48550,62720,75950,88730,105430,1.1481481481481481,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",11-9041,Architectural & engineering managers,1260.0,102640,126500,156840,174630,213600,0.9157470660360834,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-3022,Civil engineering technologists & technicians,230.0,46660,48380,60410,78160,95080,0.930100076982294,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-2051,Civil engineers,2750.0,66610,78930,93060,116090,152530,0.9228480761602539,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-2071,Electrical engineers,8540.0,68360,80080,98550,124870,155950,0.8169609549863218,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-2072,Electronics engineers,750.0,66870,78270,100390,114880,138390,0.7709261250191983,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-2199,"Engineers, all other",1840.0,54080,72990,93770,121390,162230,0.7627918327503457,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-2112,Industrial engineers,740.0,66450,74140,93240,114740,133680,0.9101913315111285,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-3013,Mechanical drafters,3060.0,51860,61560,79830,101420,126700,1.1157232704402515,2025
+2382,"Building equipment contractors (MEP, electrical, HVAC)",17-2141,Mechanical engineers,4790.0,62880,75290,92600,121760,152090,0.8894438574584574,2025
+2211,Electric power generation & transmission (utilities),11-9041,Architectural & engineering managers,4290.0,131460,153540,170350,206970,231290,0.9946283645705611,2025
+2211,Electric power generation & transmission (utilities),17-2051,Civil engineers,1040.0,83350,98370,115100,136720,164420,1.14141213804046,2025
+2211,Electric power generation & transmission (utilities),17-2071,Electrical engineers,20330.0,81280,99220,122430,136730,161300,1.014921661278289,2025
+2211,Electric power generation & transmission (utilities),17-2072,Electronics engineers,220.0,88010,105180,121250,138130,154860,0.9311165719551528,2025
+2211,Electric power generation & transmission (utilities),17-2199,"Engineers, all other",1710.0,83700,98760,121470,143910,160790,0.9881233222158953,2025
+2211,Electric power generation & transmission (utilities),17-2081,Environmental engineers,350.0,94080,111220,129890,150920,172200,1.212678554756792,2025
+2211,Electric power generation & transmission (utilities),17-2112,Industrial engineers,610.0,82200,99770,123670,138830,159270,1.2072432643498634,2025
+2211,Electric power generation & transmission (utilities),17-2141,Mechanical engineers,890.0,81940,96370,122620,144250,168640,1.177792719239266,2025
+5413,Engineering & architectural services (A/E firms),17-2011,Aerospace engineers,11130.0,80620,101990,131610,166670,208680,0.9751778304682869,2025
+5413,Engineering & architectural services (A/E firms),17-3011,Architectural & civil drafters,73450.0,45760,55640,65980,80760,99520,0.9974300831443689,2025
+5413,Engineering & architectural services (A/E firms),11-9041,Architectural & engineering managers,57730.0,115000,135120,168410,209240,255730,0.98330122029544,2025
+5413,Engineering & architectural services (A/E firms),17-3022,Civil engineering technologists & technicians,35380.0,44110,49090,62970,79990,99490,0.9695150115473441,2025
+5413,Engineering & architectural services (A/E firms),17-2051,Civil engineers,201620.0,67980,79660,100640,130060,165150,0.9980166600555335,2025
+5413,Engineering & architectural services (A/E firms),17-2071,Electrical engineers,47480.0,73210,82830,105470,142210,178310,0.8743264527895217,2025
+5413,Engineering & architectural services (A/E firms),17-2072,Electronics engineers,7890.0,77720,97770,125280,162940,201770,0.9620641990477653,2025
+5413,Engineering & architectural services (A/E firms),17-2199,"Engineers, all other",22020.0,61610,78340,100990,133100,168530,0.8215244448059872,2025
+5413,Engineering & architectural services (A/E firms),17-2081,Environmental engineers,9960.0,74600,83950,107990,136790,165000,1.0082158528615441,2025
+5413,Engineering & architectural services (A/E firms),17-2112,Industrial engineers,25420.0,75880,86840,104600,132770,166830,1.0210855134713002,2025
+5413,Engineering & architectural services (A/E firms),17-3013,Mechanical drafters,7040.0,49370,59990,77120,97940,123880,1.0778476589797346,2025
+5413,Engineering & architectural services (A/E firms),17-2141,Mechanical engineers,60610.0,74200,82220,103440,132160,166550,0.9935644990875035,2025
+9991,Federal government,17-2011,Aerospace engineers,9510.0,93120,115920,142630,170330,193250,1.056831653823355,2025
+9991,Federal government,11-9041,Architectural & engineering managers,7430.0,124320,148930,166230,185220,195190,0.9705727798213347,2025
+9991,Federal government,17-2051,Civil engineers,10140.0,85590,103150,117790,133470,144870,1.1680880602935344,2025
+9991,Federal government,17-2071,Electrical engineers,5530.0,92930,107910,127650,145080,157980,1.058194478985327,2025
+9991,Federal government,17-2072,Electronics engineers,13410.0,92830,111360,135890,156750,185220,1.0435416986637998,2025
+9991,Federal government,17-2199,"Engineers, all other",34020.0,98510,122950,150090,179490,195190,1.2209387456275929,2025
+9991,Federal government,17-2081,Environmental engineers,2350.0,93040,107100,124760,142670,155150,1.1647838670525628,2025
+9991,Federal government,17-2112,Industrial engineers,950.0,89270,105460,126440,145040,163920,1.2342834830144476,2025
+9991,Federal government,17-2141,Mechanical engineers,13860.0,84590,100900,120370,143120,159930,1.1561809624435693,2025
+2373,"Highway, street & bridge construction",11-9041,Architectural & engineering managers,210.0,121960,131820,165610,193370,248800,0.966952764640626,2025
+2373,"Highway, street & bridge construction",17-2051,Civil engineers,5630.0,68520,79330,94940,110180,132020,0.9414914716382388,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",11-9041,Architectural & engineering managers,8580.0,108170,130920,160430,192970,224910,0.9367081216792199,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",17-2051,Civil engineers,220.0,59170,67180,85060,106980,143250,0.8435144783815947,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",17-2071,Electrical engineers,6050.0,73870,83140,100820,126980,154660,0.8357788278206085,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",17-2072,Electronics engineers,2010.0,78060,98210,128440,165420,204500,0.9863308247581016,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",17-2199,"Engineers, all other",3500.0,72560,84060,104130,129970,156640,0.8470674367526234,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",17-2112,Industrial engineers,18200.0,75400,81880,98830,120590,135210,0.9647598594299102,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",17-3013,Mechanical drafters,4260.0,49650,58010,66370,80110,95170,0.9276030747728861,2025
+3330,"Machinery manufacturing (industrial, HVAC & other)",17-2141,Mechanical engineers,29420.0,65820,79340,97620,120800,136330,0.9376620881759677,2025
+3391,Medical equipment & supplies,11-9041,Architectural & engineering managers,3240.0,127260,144010,171190,210000,239310,0.9995329012670053,2025
+3391,Medical equipment & supplies,17-2071,Electrical engineers,620.0,84000,103600,128460,156370,174360,1.064909226560557,2025
+3391,Medical equipment & supplies,17-2199,"Engineers, all other",1130.0,77690,93670,108590,134180,160610,0.8833482469698202,2025
+3391,Medical equipment & supplies,17-2112,Industrial engineers,15540.0,77880,85110,102810,129190,154560,1.0036118703631394,2025
+3391,Medical equipment & supplies,17-3013,Mechanical drafters,320.0,48110,57140,74550,96110,111410,1.0419287211740043,2025
+3391,Medical equipment & supplies,17-2141,Mechanical engineers,3080.0,78290,85900,104950,130830,159580,1.0080683892037268,2025
+3363,Motor vehicle parts manufacturing,11-9041,Architectural & engineering managers,4120.0,109990,129410,157330,174550,206670,0.9186080457756758,2025
+3363,Motor vehicle parts manufacturing,17-2071,Electrical engineers,1640.0,78100,90010,105390,127270,153840,0.87366326784382,2025
+3363,Motor vehicle parts manufacturing,17-2072,Electronics engineers,400.0,81350,96850,108260,129440,140960,0.8313623099370296,2025
+3363,Motor vehicle parts manufacturing,17-2199,"Engineers, all other",940.0,59780,79460,100800,124460,139420,0.8199788497518913,2025
+3363,Motor vehicle parts manufacturing,17-2112,Industrial engineers,17250.0,68550,79550,96890,106770,129190,0.945821944552909,2025
+3363,Motor vehicle parts manufacturing,17-3013,Mechanical drafters,460.0,51930,63040,74870,91980,112020,1.0464011180992312,2025
+3363,Motor vehicle parts manufacturing,17-2141,Mechanical engineers,8750.0,76290,83290,102410,126410,141640,0.9836711170876957,2025
+3345,"Navigation, measuring & control instruments",17-2011,Aerospace engineers,5770.0,103230,105220,126740,161110,192670,0.9390930646117368,2025
+3345,"Navigation, measuring & control instruments",11-9041,Architectural & engineering managers,9080.0,130130,158840,177090,216340,264610,1.0339814328253634,2025
+3345,"Navigation, measuring & control instruments",17-2051,Civil engineers,200.0,94030,104960,129590,168760,205380,1.2851051170170567,2025
+3345,"Navigation, measuring & control instruments",17-2071,Electrical engineers,9380.0,78700,96930,121610,162200,195970,1.0081240155848463,2025
+3345,"Navigation, measuring & control instruments",17-2072,Electronics engineers,6420.0,92020,105720,132440,169480,206770,1.0170480724927047,2025
+3345,"Navigation, measuring & control instruments",17-2199,"Engineers, all other",4310.0,78560,91710,115030,158560,176820,0.9357357845928578,2025
+3345,"Navigation, measuring & control instruments",17-2112,Industrial engineers,16880.0,79000,91760,104840,130890,159760,1.0234283483014448,2025
+3345,"Navigation, measuring & control instruments",17-3013,Mechanical drafters,670.0,54970,64380,79850,95870,105960,1.1160027952480782,2025
+3345,"Navigation, measuring & control instruments",17-2141,Mechanical engineers,10800.0,77020,92000,106210,134920,167010,1.0201709730093171,2025
+2362,Nonresidential building construction (GCs),17-3011,Architectural & civil drafters,2130.0,50550,58470,73060,88040,105830,1.1044595616024186,2025
+2362,Nonresidential building construction (GCs),11-9041,Architectural & engineering managers,1370.0,123810,139470,166970,211750,259800,0.9748934431015356,2025
+2362,Nonresidential building construction (GCs),17-3022,Civil engineering technologists & technicians,1230.0,42820,46440,66750,80510,89420,1.0277136258660509,2025
+2362,Nonresidential building construction (GCs),17-2051,Civil engineers,27670.0,64100,76570,82400,100160,127690,0.8171360571201904,2025
+2362,Nonresidential building construction (GCs),17-2071,Electrical engineers,710.0,66930,84050,127400,157690,168770,1.056122026030009,2025
+2362,Nonresidential building construction (GCs),17-2199,"Engineers, all other",720.0,66550,74850,86630,98520,127180,0.7047099975595867,2025
+2362,Nonresidential building construction (GCs),17-2112,Industrial engineers,1060.0,69990,79210,104140,161180,171450,1.0165950800468566,2025
+2362,Nonresidential building construction (GCs),17-2141,Mechanical engineers,2300.0,63650,83720,130110,166340,193050,1.2497358563058303,2025
+3359,Other electrical equipment & components,11-9041,Architectural & engineering managers,1790.0,121670,137730,165520,210850,256080,0.9664272785660069,2025
+3359,Other electrical equipment & components,17-2071,Electrical engineers,2860.0,72710,82640,102550,129630,163920,0.8501202022714084,2025
+3359,Other electrical equipment & components,17-2072,Electronics engineers,480.0,75830,87680,102370,125170,152170,0.7861311626478268,2025
+3359,Other electrical equipment & components,17-2199,"Engineers, all other",770.0,64990,90890,119940,133090,161690,0.9756772146750183,2025
+3359,Other electrical equipment & components,17-2112,Industrial engineers,5400.0,68080,79760,98920,119880,132690,0.9656384224912143,2025
+3359,Other electrical equipment & components,17-2141,Mechanical engineers,3220.0,79340,93170,106290,128530,160420,1.0209393910287197,2025
+3254,Pharmaceutical & medicine manufacturing,11-9041,Architectural & engineering managers,2670.0,131240,137780,169340,202830,224840,0.9887312430665032,2025
+3254,Pharmaceutical & medicine manufacturing,17-2071,Electrical engineers,200.0,71320,95920,111480,143660,184820,0.9241482218353644,2025
+3254,Pharmaceutical & medicine manufacturing,17-2199,"Engineers, all other",940.0,81420,86570,106830,130450,156980,0.8690311559424062,2025
+3254,Pharmaceutical & medicine manufacturing,17-2112,Industrial engineers,11710.0,78360,92180,104110,129470,155490,1.0163022256930887,2025
+3254,Pharmaceutical & medicine manufacturing,17-2141,Mechanical engineers,620.0,80130,89710,103280,130300,158010,0.9920276630486985,2025
+5417,Scientific research & development services,17-2011,Aerospace engineers,5820.0,85470,106000,149260,178320,210170,1.1059573206876112,2025
+5417,Scientific research & development services,11-9041,Architectural & engineering managers,13240.0,140000,171380,211450,252290,294750,1.2346003386465814,2025
+5417,Scientific research & development services,17-3022,Civil engineering technologists & technicians,250.0,50240,60190,66340,85970,130740,1.021401077752117,2025
+5417,Scientific research & development services,17-2051,Civil engineers,670.0,77280,98000,134660,163580,196100,1.335382784609282,2025
+5417,Scientific research & development services,17-2071,Electrical engineers,10850.0,80620,106720,135190,171760,208300,1.1206996601177153,2025
+5417,Scientific research & development services,17-2072,Electronics engineers,9410.0,105530,131160,168110,205710,227740,1.2909691291660268,2025
+5417,Scientific research & development services,17-2199,"Engineers, all other",10970.0,79860,103860,136170,170800,212950,1.107703571138046,2025
+5417,Scientific research & development services,17-2081,Environmental engineers,460.0,76640,98170,133740,171740,206730,1.248622911026048,2025
+5417,Scientific research & development services,17-2112,Industrial engineers,16060.0,78940,98360,126630,155150,173160,1.2361382272549786,2025
+5417,Scientific research & development services,17-3013,Mechanical drafters,470.0,63680,77100,89130,99530,119750,1.2457023060796646,2025
+5417,Scientific research & development services,17-2141,Mechanical engineers,21390.0,85270,103630,132040,161780,182620,1.268273941023917,2025
+3344,Semiconductor & electronic components,11-9041,Architectural & engineering managers,7670.0,130680,161720,183950,225030,287350,1.0740351491796578,2025
+3344,Semiconductor & electronic components,17-2071,Electrical engineers,7650.0,78880,99960,131920,173450,215170,1.093591975462157,2025
+3344,Semiconductor & electronic components,17-2072,Electronics engineers,13560.0,80670,102770,146700,200380,220720,1.1265550606665642,2025
+3344,Semiconductor & electronic components,17-2199,"Engineers, all other",2910.0,81230,102090,132760,170530,211370,1.0799642072724314,2025
+3344,Semiconductor & electronic components,17-2112,Industrial engineers,20060.0,77590,88940,108110,140790,170800,1.0553494728621633,2025
+3344,Semiconductor & electronic components,17-3013,Mechanical drafters,260.0,49280,61810,78270,94710,107550,1.0939203354297693,2025
+3344,Semiconductor & electronic components,17-2141,Mechanical engineers,4940.0,81720,97010,107240,134140,163620,1.0300643550091249,2025
+2371,Utility system construction,17-3011,Architectural & civil drafters,690.0,43460,48410,59940,75660,94700,0.9061224489795918,2025
+2371,Utility system construction,11-9041,Architectural & engineering managers,550.0,103470,129500,167490,205630,238220,0.977929584866001,2025
+2371,Utility system construction,17-3022,Civil engineering technologists & technicians,310.0,46780,49370,56110,76150,93710,0.8638953040800615,2025
+2371,Utility system construction,17-2051,Civil engineers,3820.0,62720,75820,87770,108170,142320,0.8703887346291155,2025
+2371,Utility system construction,17-2071,Electrical engineers,1510.0,66480,78810,100280,126850,167070,0.8313023294371218,2025
+2371,Utility system construction,17-2199,"Engineers, all other",470.0,57530,70890,116410,169760,181960,0.94696168551208,2025
+2371,Utility system construction,17-3013,Mechanical drafters,200.0,51590,57980,61300,70840,80680,0.856743535988819,2025
+2371,Utility system construction,17-2141,Mechanical engineers,200.0,65670,78890,106810,134720,156060,1.0259341081548363,2025

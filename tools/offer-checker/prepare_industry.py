@@ -35,6 +35,7 @@ CONTACT = _email_file.read_text().strip() if _email_file.exists() else "your_ema
 HEADERS = {"User-Agent": f"Mozilla/5.0 (research project; contact: {CONTACT})", "Accept": "*/*"}
 
 # Curated: industries engineering and construction clients actually sit in. 4-digit NAICS.
+# BLS publishes some 4-digit industries only as combinations (e.g. 3330A1); those are keyed by their first 4 characters.
 INDUSTRIES = {
     "5413": "Engineering & architectural services (A/E firms)",
     "2362": "Nonresidential building construction (GCs)",
@@ -45,8 +46,7 @@ INDUSTRIES = {
     "3364": "Aerospace product & parts manufacturing",
     "3345": "Navigation, measuring & control instruments",
     "3344": "Semiconductor & electronic components",
-    "3332": "Industrial machinery manufacturing",
-    "3334": "HVAC & commercial refrigeration equipment",
+    "3330": "Machinery manufacturing (industrial, HVAC & other)",   # BLS code 3330A1 = 3331, 3332, 3334, 3339
     "3359": "Other electrical equipment & components",
     "3363": "Motor vehicle parts manufacturing",
     "3391": "Medical equipment & supplies",

@@ -244,7 +244,9 @@ if industry != ALL_IND:
 median = pay_at(50, row, factor)
 c1, c2, c3 = st.columns(3)
 if is_band:
-    c1.metric("Band covers", f"{cov['lo_label']}–{cov['hi_label']}")
+    def tight(lbl):  # keep the metric short enough not to be cut off
+        return lbl.replace("below ", "<").replace("above ", ">")
+    c1.metric("Band covers", f"{tight(cov['lo_label'])}–{tight(cov['hi_label'])}")
     c1.caption(f"Top of band out-pays {cov['reach_txt']} of local workers in this role")
 else:
     c1.metric("Estimated percentile", cov["hi_label"].capitalize())
