@@ -114,7 +114,7 @@ def test_difficulty_extremes():
 
 
 def test_difficulty_middle_and_missing():
-    d = search_difficulty(3_000, 40, "at the 40th percentile", None)
+    d = search_difficulty(3_000, 35, "at the 35th percentile", None)
     assert d["score"] == 3 and d["label"] == "Moderate"
     big_pool_low_pay = search_difficulty(20_000, 20, "at the 20th percentile", "Low")
     assert big_pool_low_pay["label"] == "Moderate"   # low pay alone still makes a search harder
@@ -174,7 +174,8 @@ def test_requisition_clean_case_has_no_flags():
 
 def test_requisition_tolerance_near_median():
     assert base_req(pay_pct=48, pay_phrase="at the 48th percentile") == []          # near median: no flag
-    assert base_req(pay_pct=40, pay_phrase="")[0]["level"] == "Potential constraint"
+    assert base_req(pay_pct=35, pay_phrase="")[0]["level"] == "Potential constraint"
+    assert base_req(pay_pct=41, pay_phrase="") == []                                  # inside near-market range
     assert base_req(pay_pct=15, pay_phrase="")[0]["level"] == "Significant constraint"
 
 
@@ -186,7 +187,7 @@ def test_requisition_flags_order_and_fields():
     levels = [x["level"] for x in f]
     assert levels == sorted(levels, key=order.get)
     issues = " | ".join(x["issue"] for x in f)
-    for bit in ("bottom quarter", "10+ years", "small local talent pool", "active security clearance",
+    for bit in ("below the 25th percentile", "10+ years", "small local talent pool", "active security clearance",
                 "6 must-have", "citizenship", "Export controls"):
         assert bit in issues
     assert all(set(x) == {"level", "issue", "why", "evidence", "assumption", "action"} for x in f)
@@ -202,11 +203,17 @@ def test_civil_license_cites_pe_evidence():
     assert "10,900" in f[0]["evidence"]
 
 
-def test_positioning_tolerance():
+def test_positioning_tolerance_and_custom_cuts():
     from pay_math import positioning
-    assert positioning(48, "") == positioning(52, "") == "Near market median"
-    assert positioning(None, "below the 10th percentile") == "Well below market"
-    assert positioning(30, "") == "Below market median" and positioning(85, "") == "Top of market"
+    assert positioning(48, "") == positioning(52, "") == positioning(41, "") == "Near market"
+    assert positioning(None, "below the 10th percentile") == "Substantial compensation concern"
+    assert positioning(30, "") == "Potential compensation constraint" and positioning(70, "") == "Above market"
+    assert positioning(85, "") == "Strong relative positioning"
+    assert positioning(30, "", cuts=(20, 30, 60, 80)) == "Near market"   # configurable
+
+
+def test_custom_cuts_change_requisition_flags():
+    assert base_req(pay_pct=35, pay_phrase="", cuts=(20, 30, 60, 80)) == []
 
 
 def test_relocation_equivalent():
@@ -222,3 +229,32 @@ def test_sourcing_strategy():
     assert sourcing_strategy(30, "", 2.0, 3_000) == "Needs a strong pitch"
     assert sourcing_strategy(30, "", 0.5, 600) == "Low priority"
     assert sourcing_strategy(None, "above the 90th percentile", None, 6_000) == "Primary"
+
+
+# ---------- offer package, contract margin, Boolean ----------
+from pay_math import TITLE_SYNONYMS, boolean_strings, contract_margin, offer_package  # noqa: E402
+
+
+def test_offer_package():
+    p = offer_package(120_000, bonus_pct=10, signing=5_000, relocation=10_000)
+    assert p["recurring"] == pytest.approx(132_000) and p["first_year"] == pytest.approx(147_000)
+
+
+def test_contract_margin():
+    m = contract_margin(bill_rate=100, pay_rate=65, burden_pct=20)
+    assert m["cost"] == pytest.approx(78) and m["margin"] == pytest.approx(22)
+    assert m["margin_pct"] == pytest.approx(22) and m["markup_pct"] == pytest.approx(53.846, rel=1e-3)
+
+
+def test_boolean_strings():
+    b = boolean_strings(["design engineer", "aerospace engineer", "design engineer"], ["Creo", "GD&T"],
+                        industries=["aerospace", "defense"])
+    assert b["broad"] == '("design engineer" OR "aerospace engineer") AND (Creo OR GD&T)'
+    assert b["narrow"] == '("design engineer" OR "aerospace engineer") AND Creo AND GD&T AND (aerospace OR defense)'
+    assert boolean_strings(["engineer"], [])["narrow"] == "(engineer)"
+
+
+def test_every_occupation_has_synonyms():
+    import pandas as pd_
+    occs = set(pd_.read_csv(__import__("pathlib").Path(__file__).parent / "oews_engineering_pay.csv")["OCCUPATION"])
+    assert occs <= set(TITLE_SYNONYMS)

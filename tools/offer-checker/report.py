@@ -152,17 +152,25 @@ class Report(FPDF):
         self.multi_cell(0, 3.8, clean(note + "."), new_x="LMARGIN", new_y="NEXT")
         self.ln(1)
 
+    def fit(self, text: str, width: float) -> str:
+        """Shorten text with '...' so it never spills into the next column."""
+        if self.get_string_width(text) <= width:
+            return text
+        while text and self.get_string_width(text + "...") > width:
+            text = text[:-1]
+        return text + "..."
+
     def table(self, headers, rows, widths):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(*NAVY)
         self.set_fill_color(*SLATE)
         for h, w in zip(headers, widths):
-            self.cell(w, 6, clean(h), fill=True)
+            self.cell(w, 6, self.fit(clean(h), w - 1), fill=True)
         self.ln(6)
         self.set_font("Helvetica", "", 8)
         for r in rows:
             for v, w in zip(r, widths):
-                self.cell(w, 5.5, clean(v))
+                self.cell(w, 5.5, self.fit(clean(v), w - 1))
             self.ln(5.5)
         self.ln(1)
 
@@ -174,7 +182,9 @@ def build_pdf(ctx: dict) -> bytes:
     pdf = Report(ctx["title"])
     pdf.add_page()
     pdf.h1(ctx["title"])
-    pdf.para(ctx["subtitle"] + f"  |  Prepared {date.today():%B %d, %Y}", size=9, color=GREY)
+    pdf.para(ctx["subtitle"] + f"  |  Prepared {ctx.get('report_date') or date.today():%B %d, %Y}", size=9, color=GREY)
+    if ctx.get("contact"):
+        pdf.para(f"Prepared by: {ctx['contact']}", size=8.5, color=GREY)
     pdf.ln(1)
     pdf.kpis(ctx["kpis"])
     pdf.h2("Compensation benchmark")
@@ -195,6 +205,23 @@ def build_pdf(ctx: dict) -> bytes:
     for a in ctx["actions"]:
         pdf.bullet(a)
     pdf.ln(1)
+    if ctx.get("detailed"):
+        if ctx.get("percentiles"):
+            pdf.h2("Pay percentiles for the role")
+            pdf.table(["Percentile", "BLS published", "Aged to today (modeled)"], ctx["percentiles"], [40, 50, 60])
+        if ctx.get("occupations"):
+            pdf.h2("Occupation comparison")
+            pdf.table(["Occupation", "People in role", "Published median", "Median today", "Pay position"],
+                      ctx["occupations"], [52, 26, 30, 30, 42])
+        if ctx.get("industry_note"):
+            pdf.para(ctx["industry_note"], size=8.5)
+        if ctx.get("flag_detail"):
+            pdf.h2("Requisition assessment detail")
+            for level, issue, evidence, assumption in ctx["flag_detail"]:
+                pdf.set_font("Helvetica", "B", 8.5)
+                pdf.set_text_color(*LEVEL_COLOR.get(level, NAVY))
+                pdf.multi_cell(0, 4.5, clean(f"{level}: {issue}"), align="L", new_x="LMARGIN", new_y="NEXT")
+                pdf.para(f"Evidence: {evidence} Assumption: {assumption}", size=8, color=GREY)
     if ctx.get("sourcing") and ctx["sourcing"]["rows"]:
         pdf.h2("Where to source")
         pdf.para(ctx["sourcing"]["note"], size=8.5, color=GREY)
@@ -203,6 +230,16 @@ def build_pdf(ctx: dict) -> bytes:
     if ctx.get("employers"):
         pdf.h2("Employer wage filings")
         pdf.para(ctx["employers"], size=9)
+    if ctx.get("detailed") and ctx.get("scenarios"):
+        pdf.h2("Scenarios compared")
+        n = len(ctx["scenarios"]["headers"])
+        widths = [34] + [(pdf.w - pdf.l_margin - pdf.r_margin - 34) / (n - 1)] * (n - 1)
+        pdf.set_font("Helvetica", "B", 7)
+        pdf.table(ctx["scenarios"]["headers"], ctx["scenarios"]["rows"], widths)
+    if ctx.get("detailed") and ctx.get("methods"):
+        pdf.h2("Methods")
+        for m in ctx["methods"]:
+            pdf.bullet(m, size=8, color=GREY)
     pdf.h2("Sources and qualifications")
     for s in ctx["sources"]:
         pdf.bullet(s, size=8, color=GREY)

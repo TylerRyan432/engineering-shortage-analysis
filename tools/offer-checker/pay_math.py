@@ -13,6 +13,7 @@ import math
 import numpy as np
 import pandas as pd
 
+DEFAULT_CUTS = (25, 40, 60, 75)   # market-positioning cutoffs (percentiles), adjustable in the app
 PCT_COLS = {"A_PCT10": 10, "A_PCT25": 25, "A_MEDIAN": 50, "A_PCT75": 75, "A_PCT90": 90}
 
 # Rule-of-thumb mapping from experience level to the pay percentiles a competitive offer
@@ -162,7 +163,7 @@ TIER_POINTS = {"High": 2, "Above average": 1, "Average": 0, "Below average": 0, 
 
 
 def search_difficulty(pool: float | None, top_pct: float | None, top_phrase: str,
-                      tier: str | None) -> dict:
+                      tier: str | None, cuts: tuple = DEFAULT_CUTS) -> dict:
     """Score 0-7 from talent pool size (0-2), where the pay lands (0-3, weighted most), and local
     market pressure (0-2). 4+ = Hard, 2-3 = Moderate, 0-1 = Easier.
 
@@ -184,14 +185,14 @@ def search_difficulty(pool: float | None, top_pct: float | None, top_phrase: str
         short_ = "large talent pool"
     reasons.append((p_pool, txt, short_))
     # 2. Pay position
-    if top_phrase.startswith("below") or (top_pct is not None and top_pct < 25):
-        p_pay, txt = 3, "Pay is in the bottom quarter of local pay, so most candidates would take a cut"
-        short_ = "pay in the bottom quarter of local pay"
-    elif top_pct is not None and top_pct < 50:
-        p_pay, txt = 2, "Pay is below the local median, so it works mainly for less experienced candidates"
-        short_ = "pay below the local median"
+    if top_phrase.startswith("below") or (top_pct is not None and top_pct < cuts[0]):
+        p_pay, txt = 3, f"Pay is below the {ordinal(cuts[0])} percentile of local pay, so most candidates would take a cut"
+        short_ = f"pay below the {ordinal(cuts[0])} percentile"
+    elif top_pct is not None and top_pct < cuts[1]:
+        p_pay, txt = 2, "Pay is below the near-market range, so it works mainly for less experienced candidates"
+        short_ = "pay below the near-market range"
     else:
-        p_pay, txt, short_ = 0, "Pay is at or above the local median", "pay at or above the median"
+        p_pay, txt, short_ = 0, "Pay is in or above the near-market range", "pay near or above market"
     reasons.append((p_pay, txt, short_))
     # 3. Market pressure
     if tier is None:
@@ -298,18 +299,25 @@ def hourly_equivalent(annual: float, hours_per_week: float = 40, weeks: float = 
 # ---------------------------------------------------------------------------
 # Market positioning, with tolerance bands so the 48th and 50th percentile read the same
 # ---------------------------------------------------------------------------
-def positioning(pct: float | None, phrase: str) -> str:
-    if phrase.startswith("below") or (pct is not None and pct < 22):
-        return "Well below market"
-    if phrase.startswith("above") or (pct is not None and pct > 78):
-        return "Top of market"
+POSITIONS = ("Substantial compensation concern", "Potential compensation constraint", "Near market",
+             "Above market", "Strong relative positioning")
+
+
+def positioning(pct: float | None, phrase: str, cuts: tuple = DEFAULT_CUTS) -> str:
+    """Interpretive label (a heuristic, not a prediction). Default cutoffs: below the 25th percentile,
+    25th-40th, 40th-60th (near market), 60th-75th, above the 75th."""
+    c1, c2, c3, c4 = cuts
+    if phrase.startswith("below") or (pct is not None and pct < c1):
+        return POSITIONS[0]
+    if phrase.startswith("above") or (pct is not None and pct > c4):
+        return POSITIONS[4]
     if pct is None:
         return "Insufficient data"
-    if pct < 45:
-        return "Below market median"
-    if pct <= 55:
-        return "Near market median"
-    return "Above market median"
+    if pct < c2:
+        return POSITIONS[1]
+    if pct <= c3:
+        return POSITIONS[2]
+    return POSITIONS[3]
 
 
 # ---------------------------------------------------------------------------
@@ -325,35 +333,38 @@ def requisition_flags(*, pay_pct: float | None, pay_phrase: str, pay_label: str,
                       occupation: str = "", years: int = 0, work: str = NOT_SPECIFIED,
                       relocation: str = NOT_SPECIFIED, citizenship: str = NOT_SPECIFIED,
                       export_control: str = NOT_SPECIFIED, clearance: str = NOT_SPECIFIED,
-                      license_req: str = NOT_SPECIFIED, must_haves: int = 0) -> list[dict]:
-    """pay_pct / pay_phrase: percentile of the salary the client expects to hire at (or the top of the
-    band). Thresholds have tolerance: 22nd and 45th percentile, not 25th and 50th."""
+                      license_req: str = NOT_SPECIFIED, must_haves: int = 0,
+                      cuts: tuple = DEFAULT_CUTS) -> list[dict]:
+    """pay_pct / pay_phrase: percentile of the salary the client expects to hire at (or an illustrative
+    figure). Pay is flagged below cuts[0] (significant) and cuts[1] (potential), so offers in the
+    near-market range are not flagged."""
     flags = []
 
     def add(level, issue, why, evidence, assumption, action):
         flags.append(dict(level=level, issue=issue, why=why, evidence=evidence, assumption=assumption,
                           action=action))
 
-    bottom = pay_phrase.startswith("below") or (pay_pct is not None and pay_pct < 22)
-    under = bottom or (pay_pct is not None and pay_pct < 45)
+    bottom = pay_phrase.startswith("below") or (pay_pct is not None and pay_pct < cuts[0])
+    under = bottom or (pay_pct is not None and pay_pct < cuts[1])
     small_pool = pool is not None and not pd.isna(pool) and pool < 1_000
     pct_txt = "below the 10th" if pay_phrase.startswith("below") else (
         f"about the {ordinal(round(pay_pct))}" if pay_pct is not None else "unknown")
 
     if bottom:
-        add(SIGNIFICANT, f"{pay_label} sits in the bottom quarter of local pay",
+        add(SIGNIFICANT, f"{pay_label} sits below the {ordinal(cuts[0])} percentile of local pay",
             "Most people already doing this job locally earn more, so most candidates would take a cut.",
             f"BLS pay distribution for the role: {pct_txt} percentile (calculated).",
             "The BLS distribution covers all experience levels and is aged to today.",
             "Raise the ceiling, or target earlier-career candidates and scale the requirements to match.")
     elif under:
-        add(POTENTIAL, f"{pay_label} is below the local median",
-            "Below-median pay mainly attracts less experienced candidates or people moving for other reasons.",
+        add(POTENTIAL, f"{pay_label} sits below the near-market range",
+            "Pay in this range mainly attracts less experienced candidates or people moving for other reasons.",
             f"BLS pay distribution for the role: {pct_txt} percentile (calculated).",
-            "The 45th percentile is used as the cutoff, so offers near the median are not flagged.",
+            f"Near market is set at the {ordinal(cuts[1])}–{ordinal(cuts[2])} percentile (adjustable), so offers "
+            "close to the median are not flagged.",
             "Confirm how much flexibility exists above the posted band before the search starts.")
     if years >= 8 and under:
-        add(SIGNIFICANT if bottom else POTENTIAL, f"Asks for {years}+ years of experience at below-median pay",
+        add(SIGNIFICANT if bottom else POTENTIAL, f"Asks for {years}+ years of experience at below-market pay",
             "Engineers with this much experience usually earn above the median for the role.",
             f"Pay at {pct_txt} percentile with {years}+ years required.",
             "Seniority and pay percentile are linked by a rule of thumb, not BLS data.",
@@ -432,10 +443,11 @@ def requisition_flags(*, pay_pct: float | None, pay_phrase: str, pay_label: str,
 # ---------------------------------------------------------------------------
 # Sourcing markets: pay competitiveness x talent availability, by metro
 # ---------------------------------------------------------------------------
-def sourcing_strategy(pct: float | None, phrase: str, lq: float | None, workers: float | None) -> str:
+def sourcing_strategy(pct: float | None, phrase: str, lq: float | None, workers: float | None,
+                      competitive_pct: float = 50) -> str:
     """Primary / Secondary / Relocation pitch / Low priority, from where the pay ranks there and how
     much talent the metro has (concentration, or sheer size)."""
-    pay_ok = phrase.startswith("above") or (pct is not None and pct >= 50)
+    pay_ok = phrase.startswith("above") or (pct is not None and pct >= competitive_pct)
     deep = (workers is not None and workers >= 5_000) or (
         lq is not None and not pd.isna(lq) and lq >= 1.2 and workers is not None and workers >= 500)
     if pay_ok and deep:
@@ -457,3 +469,67 @@ def relocation_equivalent(pay: float, row_from: pd.Series, row_to: pd.Series,
         if v is not None:
             return v, f"same percentile ({ordinal(round(p))})"
     return pay * (row_to["A_MEDIAN"] * f_to) / (row_from["A_MEDIAN"] * f_from), "ratio of the two medians"
+
+
+
+# ---------------------------------------------------------------------------
+# Offer package and contract helpers
+# ---------------------------------------------------------------------------
+def offer_package(base: float, bonus_pct: float = 0, signing: float = 0, relocation: float = 0) -> dict:
+    """Annual recurring cash (base + target bonus) and first-year cash (adds one-time items)."""
+    recurring = base * (1 + bonus_pct / 100)
+    return {"recurring": recurring, "first_year": recurring + signing + relocation}
+
+
+def contract_margin(bill_rate: float, pay_rate: float, burden_pct: float) -> dict:
+    """Gross margin per hour after the pay rate and employer burden (payroll taxes, insurance, benefits)."""
+    cost = pay_rate * (1 + burden_pct / 100)
+    margin = bill_rate - cost
+    return {"cost": cost, "margin": margin, "margin_pct": (margin / bill_rate * 100) if bill_rate else 0.0,
+            "markup_pct": (bill_rate / pay_rate - 1) * 100 if pay_rate else 0.0}
+
+
+# ---------------------------------------------------------------------------
+# Boolean sourcing strings
+# ---------------------------------------------------------------------------
+TITLE_SYNONYMS = {
+    "Aerospace engineers": ["aerospace engineer", "design engineer", "responsible engineer", "structures engineer",
+                            "propulsion engineer", "mechanical design engineer"],
+    "Mechanical engineers": ["mechanical engineer", "design engineer", "product engineer", "mechanical design engineer",
+                             "test engineer", "R&D engineer"],
+    "Electrical engineers": ["electrical engineer", "power engineer", "controls engineer", "power systems engineer",
+                             "electrical design engineer"],
+    "Electronics engineers": ["electronics engineer", "hardware engineer", "electrical engineer", "PCB design engineer",
+                              "embedded hardware engineer"],
+    "Industrial engineers": ["industrial engineer", "manufacturing engineer", "process engineer", "quality engineer",
+                             "continuous improvement engineer", "production engineer"],
+    "Civil engineers": ["civil engineer", "project engineer", "site engineer", "structural engineer",
+                        "transportation engineer", "water resources engineer"],
+    "Environmental engineers": ["environmental engineer", "water resources engineer", "wastewater engineer",
+                                "environmental project engineer"],
+    "Engineers, all other": ["engineer", "systems engineer", "test engineer", "reliability engineer"],
+    "Architectural & engineering managers": ["engineering manager", "director of engineering", "engineering lead",
+                                             "chief engineer"],
+    "Civil engineering technologists & technicians": ["civil engineering technician", "engineering technician",
+                                                      "CAD technician", "field technician"],
+    "Architectural & civil drafters": ["civil drafter", "CAD drafter", "civil designer", "Civil 3D designer"],
+    "Mechanical drafters": ["mechanical drafter", "mechanical designer", "CAD designer", "design drafter"],
+}
+
+
+def _q(term: str) -> str:
+    term = term.strip()
+    return f'"{term}"' if " " in term else term
+
+
+def boolean_strings(titles: list[str], must: list[str], preferred: list[str] | None = None,
+                    industries: list[str] | None = None) -> dict:
+    """Broad: any title AND any must-have skill. Narrow: any title AND every must-have AND an industry term.
+    Duplicates are dropped; empty parts are left out rather than producing an invalid string."""
+    def ors(items):
+        items = list(dict.fromkeys(i.strip() for i in items if i and i.strip()))
+        return "(" + " OR ".join(_q(i) for i in items) + ")" if items else ""
+    t, m, ind = ors(titles), [x for x in must if x.strip()], ors(industries or [])
+    broad = " AND ".join(p for p in (t, ors(m[:3] + (preferred or [])[:2])) if p)
+    narrow = " AND ".join(p for p in [t] + [_q(x) for x in m] + [ind] if p)
+    return {"broad": broad, "narrow": narrow}

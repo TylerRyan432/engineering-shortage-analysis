@@ -12,13 +12,19 @@ A decision-support tool for engineering searches, built on public data. Set up t
 | **Requisition** | Rule-based flags (significant constraint, potential constraint, insufficient information), each with why it matters, the evidence, the assumption and an adjustment to consider; plus indicative market conditions |
 | **Talent markets** | Local, national relocation and remote sourcing views; metros ranked into Primary, Needs a strong pitch, Secondary and Low priority by pay position and talent depth (employment and BLS location quotient), with warnings when the client's work or relocation policy rules a mode out |
 | **Employers** | DOL H-1B wage filings by employer for the role and metro, with staffing-firm filter, title filter, minimum filings, sample-size and concentration warnings, and CSV download |
-| **Scenarios** | Save up to four versions of a requisition (pay, expected salary, location, work arrangement, relocation, experience) and compare positioning, constraints and sourcing options side by side |
-| **Tools** | Candidate raise calculator (uses compensation expectations where pay-history questions are barred), contract rate to annual salary, and relocation pay comparison between metros |
+| **Scenarios** | Save a baseline and up to three alternatives (pay, expected salary, location, work arrangement, relocation, experience, requirements); compare side by side with change-vs-baseline rows; rename, duplicate, delete, make baseline, or load any scenario back into the setup; pick which go into the detailed PDF. Plus a compensation sensitivity table (+$5k to +$20k) |
+| **Tools** | Candidate raise calculator (uses compensation expectations where pay-history questions are barred), offer package comparison (base, target bonus, signing, relocation), contract rate to annual salary with an internal-only bill-rate and margin section that never appears in client views or reports, relocation pay comparison, and a Boolean search builder from occupation title synonyms and the requisition's skills |
 | **Client briefing** (view switch at the top of the sidebar) | A clean, presentation-ready page for screen-sharing with a hiring manager: key numbers, chart, what the data shows, principal constraints, recommended actions, where to source (respecting the work and relocation policy), employer filings and sources. No analysis controls |
 | **Exports** | PDF market assessment (one to two pages: key numbers, pay chart, findings, constraints, actions, sourcing, filings, sources and qualifications), key-metrics CSV, table CSVs, copy-ready summary and shareable link |
 | **Methodology** | Sources and vintages, evidence labels, calculation methods and industry pay table |
 
 Covers 12 engineering and related occupations across 388 metros plus national: civil, mechanical, electrical, electronics, industrial, environmental and aerospace engineers; engineers (all other); architectural & engineering managers; civil engineering technologists; and architectural/civil and mechanical drafters.
+
+**Assessed figure.** Assessments use the expected hiring salary when one is given. For a pay band without one, the band midpoint is used and labeled illustrative; it is never presented as the client's target. The band minimum and maximum are always shown, and an expected salary outside the band is flagged.
+
+**Market positioning** labels (substantial compensation concern below the 25th percentile, potential constraint to the 40th, near market to the 60th, above market to the 75th, strong relative positioning beyond) are interpretive heuristics, adjustable under Advanced settings. The interpretation also says when turning wage aging off would change the label.
+
+**Saved searches.** Recent searches are kept for the session. The full setup, including requisition details, can be saved as a file with the analysis date, data vintage, assumptions and findings; reopening it restores the setup and shows the original findings next to a recalculation with current data, so an old assessment is never silently changed.
 
 Shared links reproduce the non-confidential settings (occupation, metro, pay, expected salary, seniority, comparison, industry). Requisition details are never written into the link.
 
