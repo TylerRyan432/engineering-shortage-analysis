@@ -9,11 +9,12 @@ One question a week that hiring managers and engineers ask about the engineering
 | [01](01-engineering-shortage/) | Is there really an engineering shortage? | Postings surged and graduates fell, but real engineer pay dropped in 2021–22 (as it did for similar professions) and is only now catching up: a shortage at prevailing pay |
 | [02](02-tightest-metros/) | Where is hiring pressure highest? | Albuquerque and Baton Rouge stay near the top across 1,000 weightings; rankings differ almost completely by discipline |
 | [03](03-pe-license-bottleneck/) | Why can't we find a PE? | About 10,900 engineers pass a civil PE exam a year, vs. 23,600 projected civil openings |
+| [04](04-competitor-pay/) | Who else is hiring engineers, and at what pay? | H-1B filers commit 9–16% above the BLS median for mechanical, industrial and electrical engineers; automakers and tech hardware file the most, and aerospace barely appears |
 
 ## Tools
 | Tool | What it does |
 |---|---|
-| [Offer Competitiveness Checker](https://engineering-offer-checker.streamlit.app) ([code](tools/offer-checker/)) | **Live app.** Enter a role, metro and salary to see where the offer lands in local pay percentiles (BLS OEWS, 12 roles, 388 metros) |
+| [Offer Competitiveness Checker](https://engineering-offer-checker.streamlit.app) ([code](tools/offer-checker/)) | **Live app.** Enter a job title or role, metro and salary or pay band: see where it lands in local pay percentiles (BLS OEWS, 12 roles, 388 metros), compare two roles, adjust for the hiring industry, rate search difficulty, see who else files H-1B wages for the role locally, and copy a client-ready summary |
 
 ## Setup
 Requires Python 3.9+.
@@ -26,4 +27,4 @@ python 01-engineering-shortage/01_pull_oews.py   # downloads the shared BLS data
 Shared data lives in `data/`: `data/raw/` holds downloads (not tracked) and `data/clean/` holds tidy files used across weeks.
 
 ## Data sources
-BLS Occupational Employment and Wage Statistics · Indeed Hiring Lab (CC BY 4.0) · NCES IPEDS · FRED CPI-U · Census ACS · NCEES
+BLS Occupational Employment and Wage Statistics · DOL OFLC LCA disclosure data · Indeed Hiring Lab (CC BY 4.0) · NCES IPEDS · FRED CPI-U · Census ACS · NCEES

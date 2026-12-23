@@ -129,5 +129,22 @@ def test_comp_note_contents():
                      year=2025, link="https://example.com/x")
     assert "Market check: Test engineer, Phoenix, AZ" in note
     assert "runs from the 25th to the 75th percentile for mechanical engineers locally" in note
-    assert "Search difficulty: Moderate (mid-sized talent pool" in note
+    assert "Search difficulty: Moderate (mid-sized talent pool of about 3,000; above average engineering market pressure)" in note
     assert note.endswith("Full check: https://example.com/x") and "\\$" not in note
+
+
+# ---------- competitor pay ----------
+from pay_math import competitor_view  # noqa: E402
+
+
+def test_competitor_view_and_note():
+    emp = pd.DataFrame({"EMPLOYER": ["A Co", "B Co", "C Co", "D Co"], "FILINGS": [5, 40, 12, 3],
+                        "WAGE_MEDIAN": [100_000, 130_000, 120_000, 90_000]})
+    v = competitor_view(emp, ROW, 95_000)
+    assert v["names"][0] == "B Co ($130,000 median)" and v["filings"] == 60 and v["employers"] == 4
+    assert v["share_above"] == pytest.approx(50)
+    v.update({"scope": "locally", "period": "FY2026", "top": 95_000})
+    note = comp_note(title="", role="Mechanical engineers", place="Austin, TX", pay_txt="$95,000",
+                     is_band=False, cov=band_coverage(95_000, 95_000, ROW), median=95_000, competitors=v)
+    assert "include B Co ($130,000 median), C Co ($120,000 median), A Co ($100,000 median); " \
+           "about 50% of those filings commit more than $95,000." in note

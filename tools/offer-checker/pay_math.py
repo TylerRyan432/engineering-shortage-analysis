@@ -172,29 +172,35 @@ def search_difficulty(pool: float | None, top_pct: float | None, top_phrase: str
     reasons = []
     # 1. Talent pool
     if pool is None or pd.isna(pool):
-        p_pool, txt = 1, "Talent pool: size not published here"
+        p_pool, txt, short_ = 1, "Talent pool: size not published here", "talent pool size unknown"
     elif pool < 1_000:
         p_pool, txt = 2, f"Small talent pool: about {pool:,.0f} people hold this role locally"
+        short_ = f"small talent pool of about {pool:,.0f}"
     elif pool < 5_000:
         p_pool, txt = 1, f"Mid-sized talent pool: about {pool:,.0f} people hold this role locally"
+        short_ = f"mid-sized talent pool of about {pool:,.0f}"
     else:
         p_pool, txt = 0, f"Large talent pool: about {pool:,.0f} people hold this role locally"
-    reasons.append((p_pool, txt))
+        short_ = "large talent pool"
+    reasons.append((p_pool, txt, short_))
     # 2. Pay position
     if top_phrase.startswith("below") or (top_pct is not None and top_pct < 25):
         p_pay, txt = 3, "Pay is in the bottom quarter of local pay, so most candidates would take a cut"
+        short_ = "pay in the bottom quarter of local pay"
     elif top_pct is not None and top_pct < 50:
         p_pay, txt = 2, "Pay is below the local median, so it works mainly for less experienced candidates"
+        short_ = "pay below the local median"
     else:
-        p_pay, txt = 0, "Pay is at or above the local median"
-    reasons.append((p_pay, txt))
+        p_pay, txt, short_ = 0, "Pay is at or above the local median", "pay at or above the median"
+    reasons.append((p_pay, txt, short_))
     # 3. Market pressure
     if tier is None:
-        p_mkt, txt = 0, "Market pressure: not rated for this area"
+        p_mkt, txt, short_ = 0, "Market pressure: not rated for this area", "market pressure not rated"
     else:
         p_mkt = TIER_POINTS.get(tier, 0)
         txt = f"Engineering market pressure here: {tier.lower()} (of five tiers, from public pay and postings data)"
-    reasons.append((p_mkt, txt))
+        short_ = f"{tier.lower()} engineering market pressure"
+    reasons.append((p_mkt, txt, short_))
 
     score = p_pool + p_pay + p_mkt
     label = "Hard" if score >= 4 else "Moderate" if score >= 2 else "Easier"
@@ -204,7 +210,7 @@ def search_difficulty(pool: float | None, top_pct: float | None, top_phrase: str
 def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool, cov: dict,
               median: float, ind_label: str = "", second: dict | None = None,
               to_median: float | None = None, difficulty: dict | None = None,
-              year: int = 0, link: str = "") -> str:
+              year: int = 0, link: str = "", competitors: dict | None = None) -> str:
     """Plain-text summary to paste into a client email. Amounts are plain $ (not markdown)."""
     head = f"Market check: {title}, {place}" if title else f"Market check: {role}, {place}"
     where = "nationally" if place == "United States" else "locally"
@@ -219,12 +225,36 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
                      f"(median about {money(second['median'])}).")
     if to_median and to_median > 0:
         lines.append(f"- Reaching the median would take about {money(median)} (+{money(to_median)}).")
+    if competitors and competitors["names"]:
+        c = competitors
+        share = ""
+        if c.get("share_above") is not None:
+            above = "over 90%" if c["share_above"] >= 95 else "under 10%" if c["share_above"] <= 5 \
+                else f"about {c['share_above']:.0f}%"
+            share = f"; {above} of those filings commit more than {money(c['top'])}"
+        lines.append(f"- Employers filing H-1B visas for this role {c['scope']} ({c['period']}) include "
+                     f"{', '.join(c['names'])}{share}.")
     if difficulty:
-        why = "; ".join(t.split(" (")[0].split(",")[0].lower() for p, t in difficulty["reasons"] if p > 0) \
-            or "no major flags"
+        why = "; ".join(r[2] for r in difficulty["reasons"] if r[0] > 0) or "no major flags"
         lines.append(f"- Search difficulty: {difficulty['label']} ({why}).")
     lines += ["", f"Source: BLS Occupational Employment and Wage Statistics, May {year}, aged to today. "
                   "Base pay only, all experience levels."]
     if link:
         lines.append(f"Full check: {link}")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Competitor pay from H-1B wage filings (DOL LCA disclosure data)
+# ---------------------------------------------------------------------------
+def competitor_view(employers: pd.DataFrame, dist: pd.Series | None, top_pay: float, n: int = 3) -> dict:
+    """Headline facts for one metro x occupation: who files most, and what share of filings
+    commit more than `top_pay` (the offer, or the top of a band)."""
+    emp = employers.sort_values("FILINGS", ascending=False)
+    names = [f"{e} ({money(m)} median)" for e, m in zip(emp["EMPLOYER"].head(n), emp["WAGE_MEDIAN"].head(n))]
+    share = None
+    if dist is not None:
+        p, phrase = percentile_of(top_pay, dist)
+        share = (100 - p) if p is not None else (95.0 if phrase.startswith("below") else 5.0)
+    return {"names": names, "filings": int(emp["FILINGS"].sum()), "employers": len(emp),
+            "share_above": share}

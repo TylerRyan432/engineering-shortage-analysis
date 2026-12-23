@@ -11,6 +11,7 @@ Pick an engineering role (or a job title), a metro, and a salary or pay band. Th
 - **Pay bands:** enter a band (say \$105k–\$140k) instead of one number to see the percentile range it covers and the share of local workers the top of the band out-pays.
 - **Hiring industry (optional):** adjusts local pay by how much the industry pays the role nationally, relative to all industries, using 17 curated 4-digit NAICS industries (A/E firms, MEP contractors, utilities, aerospace, semiconductors, medical devices and others). BLS publishes industry pay nationally only, so the adjustment is an estimate.
 - **Search difficulty:** a 0–7 rule of thumb (Easier / Moderate / Hard) from the local talent pool, where the pay lands (weighted most), and the metro's engineering market pressure tier from [Week 02](../../02-tightest-metros). It can't see niche requirements (clearances, ITAR, specific software, licensure), which usually make a search harder.
+- **Who else is hiring:** employers that filed H-1B wage commitments for the role in the metro, with filings, median offered wage, range and typical title, plus the share of filings that commit more than the offer or band ([Week 04](../../04-competitor-pay)). Only visa-sponsoring employers appear.
 - **Copy-ready summary:** a short plain-text market check, with a link back to the exact view, to paste into a client email.
 - **Experience level (optional):** compares the offer with the pay band a competitive offer typically targets at that level, and says how much it would take to reach it.
 - **Shareable links:** the page address updates with your inputs, so a specific check can be sent as a link.
@@ -47,6 +48,7 @@ After a new BLS release, run `01-engineering-shortage/01_pull_oews.py`, then:
 python tools/offer-checker/prepare_data.py
 python tools/offer-checker/prepare_industry.py
 python tools/offer-checker/prepare_pressure.py   # after re-running 02-tightest-metros/02b_robustness.py
+python 04-competitor-pay/04_lca_competitors.py   # yearly, after DOL posts the fiscal-year Q4 file
 ```
 These rewrite `oews_engineering_pay.csv`, `oews_industry_pay.csv` and `metro_pressure.csv`, the small files the app reads. The industry script downloads BLS's national industry file (`oesmYYin4.zip`) once.
 

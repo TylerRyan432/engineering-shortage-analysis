@@ -19,13 +19,15 @@ import streamlit as st
 
 from urllib.parse import urlencode
 
-from pay_math import (LEVEL_BANDS, PCT_COLS, TITLE_ROLES, band_coverage, comp_note, industry_note,
+from pay_math import (LEVEL_BANDS, PCT_COLS, TITLE_ROLES, band_coverage, comp_note, competitor_view, industry_note,
                       level_verdict, md_money, money, ordinal, pay_at, percentile_of, search_difficulty, short)
 
 HERE = Path(__file__).parent
 DATA = HERE / "oews_engineering_pay.csv"
 IND_DATA = HERE / "oews_industry_pay.csv"
 PRESSURE = HERE / "metro_pressure.csv"
+COMP_EMP = HERE / "competitor_pay.csv"
+COMP_DIST = HERE / "competitor_pay_dist.csv"
 APP_URL = "https://engineering-offer-checker.streamlit.app/"
 ACCENT, GREY, BAND = "#1f6feb", "#8c959f", "#1f6feb"
 SMALL_SAMPLE = 300          # below this many workers, BLS estimates are noisier
@@ -61,6 +63,13 @@ def load_industry(version: float = 0.0) -> pd.DataFrame | None:
 @st.cache_data
 def load_pressure(version: float = 0.0) -> pd.DataFrame | None:
     return pd.read_csv(PRESSURE, dtype={"AREA": str}) if version else None
+
+
+@st.cache_data
+def load_competitors(version: float = 0.0) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    if not version or not COMP_DIST.exists():
+        return None
+    return (pd.read_csv(COMP_EMP, dtype={"AREA": str}), pd.read_csv(COMP_DIST, dtype={"AREA": str}))
 
 
 def months_since_survey(year: int) -> int:
@@ -99,6 +108,7 @@ def rank_label(p, ph):
 d = load(stamp(DATA))
 ind = load_industry(stamp(IND_DATA))
 pressure = load_pressure(stamp(PRESSURE))
+competitors = load_competitors(stamp(COMP_EMP) + stamp(COMP_DIST))
 year = int(d["YEAR"].max())
 occupations = sorted(d["OCCUPATION"].unique())
 
@@ -314,7 +324,7 @@ if metro != "United States":
     difficulty = search_difficulty(emp, p_top, ph_top, tier)
     icon = {"Hard": "🔴", "Moderate": "🟠", "Easier": "🟢"}[difficulty["label"]]
     st.markdown(f"#### Search difficulty: {icon} {difficulty['label']}")
-    st.markdown("\n".join(f"- {'**' if p else ''}{t}{'**' if p else ''}" for p, t in difficulty["reasons"]))
+    st.markdown("\n".join(f"- {'**' if p else ''}{t}{'**' if p else ''}" for p, t, _ in difficulty["reasons"]))
     st.caption("A rule of thumb from public data (talent pool, pay position, local market pressure), scored 0–7, with pay weighted most. "
                "It can't see niche requirements such as clearances, ITAR, specific software or licensure, "
                "which usually make a search harder.")
@@ -351,6 +361,50 @@ show(st.altair_chart, chart)
 if level_band:
     st.caption("Shaded: the typical range for the selected experience level.")
 
+# ---------- Who else is hiring this role (H-1B wage filings) ----------
+comp_for_note = None
+if competitors is not None:
+    c_emp, c_dist = competitors
+    def comp_slice(area):
+        return (c_emp[(c_emp["AREA"] == area) & (c_emp["OCCUPATION"] == occ)],
+                c_dist[(c_dist["AREA"] == area) & (c_dist["OCCUPATION"] == occ)])
+    area_code = "99" if metro == "United States" else str(row["AREA"])
+    e_rows, d_rows = comp_slice(area_code)
+    scope, where = ("nationally", "nationally") if metro == "United States" else ("locally", place)
+    st.markdown(f"#### Who else is hiring {occ.lower()} {where}")
+    if metro != "United States" and e_rows["FILINGS"].sum() < 5:
+        n_local = int(e_rows["FILINGS"].sum())
+        st.caption(("No" if n_local == 0 else f"Only {n_local}") + " H-1B filings for this role here, "
+                   "too few to quote. Showing national filings instead.")
+        e_rows, d_rows = comp_slice("99")
+        scope = "nationally"
+    if len(e_rows):
+        period = e_rows["PERIOD"].iat[0]
+        view = competitor_view(e_rows, d_rows.iloc[0] if len(d_rows) else None, band_hi)
+        what = "the top of the band" if is_band else "this offer"
+        msg = f"{view['employers']:,} employers filed {view['filings']:,} H-1B applications for this role {scope} ({period})."
+        if view["share_above"] is not None:
+            msg += f" **About {view['share_above']:.0f}% of those filings commit more than {what}** ({md_money(band_hi)})."
+        st.markdown(msg)
+        if view["filings"] < 20:
+            st.caption(f"⚠️ Only {view['filings']} filings: treat these as examples of what specific employers "
+                       "offered, not a market rate.")
+        top = e_rows.sort_values("FILINGS", ascending=False).head(10)
+        show(st.dataframe, pd.DataFrame({
+            "Employer": top["EMPLOYER"],
+            "Filings": top["FILINGS"].astype(int),
+            "Median offered": [money(x) for x in top["WAGE_MEDIAN"]],
+            "Range": [f"{money(a)}–{money(b)}" for a, b in zip(top["WAGE_MIN"], top["WAGE_MAX"])],
+            "Typical title": top["TOP_TITLE"],
+        }), hide_index=True)
+        st.caption("From U.S. Department of Labor H-1B wage filings (LCA disclosure data): the wage each employer "
+                   "committed to pay. Only visa-sponsoring employers appear, so defense and ITAR-restricted "
+                   "employers are under-represented, and a filer can be a staffing firm. Not adjusted for industry.")
+        if view["filings"] >= 5:
+            comp_for_note = {**view, "scope": scope, "period": period, "top": band_hi}
+    else:
+        st.caption("No H-1B filings for this role here.")
+
 # ---------- Copy-ready summary ----------
 st.markdown("#### Copy-ready summary")
 second = None
@@ -362,7 +416,7 @@ note = comp_note(
     pay_txt=f"{money(band_lo)}–{money(band_hi)}" if is_band else money(offer), is_band=is_band, cov=cov,
     median=median, ind_label=ind_label, second=second,
     to_median=(median - band_hi) if band_hi < median else None, difficulty=difficulty, year=year,
-    link=APP_URL + "?" + urlencode(qp))
+    link=APP_URL + "?" + urlencode(qp), competitors=comp_for_note)
 try:
     st.code(note, language=None, wrap_lines=True)
 except TypeError:
