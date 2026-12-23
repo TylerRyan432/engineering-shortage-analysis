@@ -129,7 +129,7 @@ def test_comp_note_contents():
                      year=2025, link="https://example.com/x")
     assert "Market check: Test engineer, Phoenix, AZ" in note
     assert "runs from the 25th to the 75th percentile for mechanical engineers locally" in note
-    assert "Search difficulty: Moderate (mid-sized talent pool of about 3,000; above average engineering market pressure)" in note
+    assert "Indicative search difficulty (rule of thumb): Moderate (mid-sized talent pool of about 3,000; above average engineering market pressure)" in note
     assert note.endswith("Full check: https://example.com/x") and "\\$" not in note
 
 
@@ -161,8 +161,9 @@ def test_calculators():
 
 
 def base_req(**kw):
-    args = dict(top_pct=60, top_phrase="at the 60th percentile", pool=5_000, years=3, on_site="Hybrid",
-                relocation=True, clearance="None", citizenship=False, license_req="Not required", must_haves=1)
+    args = dict(pay_pct=60, pay_phrase="at the 60th percentile", pay_label="Pay", pool=5_000, years=3,
+                work="Hybrid", relocation="Offered", citizenship="Not required", export_control="Does not apply",
+                clearance="None", license_req="Not required", must_haves=1)
     args.update(kw)
     return requisition_flags(**args)
 
@@ -171,14 +172,48 @@ def test_requisition_clean_case_has_no_flags():
     assert base_req() == []
 
 
-def test_requisition_flags_and_order():
-    f = base_req(top_pct=20, top_phrase="at the 20th percentile", years=10, on_site="On-site only",
-                 relocation=False, pool=600, clearance="Active clearance required", must_haves=6)
-    levels = [x[0] for x in f]
-    assert levels == sorted(levels, key=lambda l: {"Restrictive": 0, "Concern": 1, "Watch": 2}[l])
-    issues = " | ".join(x[1] for x in f)
-    assert "bottom quarter" in issues and "10+ years" in issues and "small local talent pool" in issues
-    assert "active security clearance" in issues and "6 must-have" in issues
+def test_requisition_tolerance_near_median():
+    assert base_req(pay_pct=48, pay_phrase="at the 48th percentile") == []          # near median: no flag
+    assert base_req(pay_pct=40, pay_phrase="")[0]["level"] == "Potential constraint"
+    assert base_req(pay_pct=15, pay_phrase="")[0]["level"] == "Significant constraint"
+
+
+def test_requisition_flags_order_and_fields():
+    f = base_req(pay_pct=15, pay_phrase="at the 15th percentile", years=10, work="On-site",
+                 relocation="Not offered", pool=600, clearance="Active clearance required", must_haves=6,
+                 citizenship="Required", export_control="Applies")
+    order = {"Significant constraint": 0, "Potential constraint": 1, "Insufficient information": 2}
+    levels = [x["level"] for x in f]
+    assert levels == sorted(levels, key=order.get)
+    issues = " | ".join(x["issue"] for x in f)
+    for bit in ("bottom quarter", "10+ years", "small local talent pool", "active security clearance",
+                "6 must-have", "citizenship", "Export controls"):
+        assert bit in issues
+    assert all(set(x) == {"level", "issue", "why", "evidence", "assumption", "action"} for x in f)
+
+
+def test_requisition_unspecified_is_its_own_flag():
+    f = base_req(work="Not specified", relocation="Not specified")
+    assert f[-1]["level"] == "Insufficient information" and "work arrangement" in f[-1]["issue"]
+
+
+def test_civil_license_cites_pe_evidence():
+    f = base_req(license_req="Required", occupation="Civil engineers")
+    assert "10,900" in f[0]["evidence"]
+
+
+def test_positioning_tolerance():
+    from pay_math import positioning
+    assert positioning(48, "") == positioning(52, "") == "Near market median"
+    assert positioning(None, "below the 10th percentile") == "Well below market"
+    assert positioning(30, "") == "Below market median" and positioning(85, "") == "Top of market"
+
+
+def test_relocation_equivalent():
+    from pay_math import relocation_equivalent
+    dest = ROW * 1.2
+    v, how = relocation_equivalent(95_000, ROW, dest)
+    assert v == pytest.approx(114_000) and "50th" in how
 
 
 def test_sourcing_strategy():

@@ -14,7 +14,7 @@ One question a week that hiring managers and engineers ask about the engineering
 ## Tools
 | Tool | What it does |
 |---|---|
-| [Offer Competitiveness Checker](https://engineering-offer-checker.streamlit.app) ([code](tools/offer-checker/)) | **Live app.** Enter a job title or role, metro and salary or pay band: see where it lands in local pay percentiles (BLS OEWS, 12 roles, 388 metros), compare two roles, adjust for the hiring industry, rate search difficulty, see who else files H-1B wages for the role locally, and copy a client-ready summary |
+| [Engineering Market Intelligence](https://engineering-offer-checker.streamlit.app) ([code](tools/offer-checker/)) | **Live app.** A decision-support tool for engineering searches: compensation benchmarking (BLS OEWS, 12 roles, 388 metros), requisition assessment, talent-market sourcing, employer wage filings (DOL H-1B), scenario comparison, and consultant calculators, with every number labeled as published, calculated, modeled or rule of thumb |
 
 ## Setup
 Requires Python 3.9+.

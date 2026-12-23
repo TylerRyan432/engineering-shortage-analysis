@@ -216,7 +216,8 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
               median: float, ind_label: str = "", second: dict | None = None,
               to_median: float | None = None, difficulty: dict | None = None,
               year: int = 0, link: str = "", competitors: dict | None = None,
-              published_median: float | None = None, flags: list | None = None) -> str:
+              published_median: float | None = None, flags: list | None = None,
+              expected: tuple[float, str] | None = None) -> str:
     """Plain-text summary to paste into a client email. Amounts are plain $ (not markdown)."""
     head = f"Market check: {title}, {place}" if title else f"Market check: {role}, {place}"
     where = "nationally" if place == "United States" else "locally"
@@ -227,6 +228,8 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
              f"(median about {money(median)} today"
              + (f"; BLS published {money(published_median)} for May {year}" if published_median else "")
              + ")."]
+    if expected:
+        lines.append(f"- The expected hiring salary of {money(expected[0])} lands {expected[1]}.")
     if second:
         s_pos = second["cov"]["span"] if is_band else f"lands {second['cov']['hi_phrase']}"
         lines.append(f"- Measured against {second['role'].lower()}, the same pay {s_pos} "
@@ -243,11 +246,13 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
         lines.append(f"- Recent H-1B wage filings for this role {c['scope']} ({c['period']}) include "
                      f"{', '.join(c['names'])}{share}.")
     if flags:
-        lines.append("- Requirements likely to slow the search: "
-                     + "; ".join(f"{_soft(issue)} ({lvl.lower()})" for lvl, issue, _ in flags) + ".")
+        real = [f for f in flags if f["level"] != INSUFFICIENT]
+        if real:
+            lines.append("- Requirements likely to slow the search: "
+                         + "; ".join(f"{_soft(f['issue'])} ({f['level'].lower()})" for f in real) + ".")
     if difficulty:
         why = "; ".join(r[2] for r in difficulty["reasons"] if r[0] > 0) or "no major flags"
-        lines.append(f"- Search difficulty: {difficulty['label']} ({why}).")
+        lines.append(f"- Indicative search difficulty (rule of thumb): {difficulty['label']} ({why}).")
     lines += ["", f"Source: BLS Occupational Employment and Wage Statistics, May {year}, aged to today "
                   "(an estimate). "
                   "Covers wages and incentive pay (not overtime, signing or year-end bonuses, equity or "
@@ -291,54 +296,137 @@ def hourly_equivalent(annual: float, hours_per_week: float = 40, weeks: float = 
 
 
 # ---------------------------------------------------------------------------
-# Requisition check: transparent rules, no score. Each flag is (level, issue, suggestion).
+# Market positioning, with tolerance bands so the 48th and 50th percentile read the same
 # ---------------------------------------------------------------------------
-LEVEL_ORDER = {"Restrictive": 0, "Concern": 1, "Watch": 2}
+def positioning(pct: float | None, phrase: str) -> str:
+    if phrase.startswith("below") or (pct is not None and pct < 22):
+        return "Well below market"
+    if phrase.startswith("above") or (pct is not None and pct > 78):
+        return "Top of market"
+    if pct is None:
+        return "Insufficient data"
+    if pct < 45:
+        return "Below market median"
+    if pct <= 55:
+        return "Near market median"
+    return "Above market median"
 
 
-def requisition_flags(*, top_pct: float | None, top_phrase: str, pool: float | None, years: int,
-                      on_site: str, relocation: bool, clearance: str, citizenship: bool,
-                      license_req: str, must_haves: int) -> list[tuple[str, str, str]]:
-    f = []
-    low_pay = top_phrase.startswith("below") or (top_pct is not None and top_pct < 25)
-    below_median = low_pay or (top_pct is not None and top_pct < 50)
+# ---------------------------------------------------------------------------
+# Requisition assessment: transparent rules, no score.
+# Each flag: level, issue, why, evidence, assumption, action.
+# ---------------------------------------------------------------------------
+SIGNIFICANT, POTENTIAL, INSUFFICIENT = "Significant constraint", "Potential constraint", "Insufficient information"
+LEVEL_ORDER = {SIGNIFICANT: 0, POTENTIAL: 1, INSUFFICIENT: 2}
+NOT_SPECIFIED = "Not specified"
+
+
+def requisition_flags(*, pay_pct: float | None, pay_phrase: str, pay_label: str, pool: float | None,
+                      occupation: str = "", years: int = 0, work: str = NOT_SPECIFIED,
+                      relocation: str = NOT_SPECIFIED, citizenship: str = NOT_SPECIFIED,
+                      export_control: str = NOT_SPECIFIED, clearance: str = NOT_SPECIFIED,
+                      license_req: str = NOT_SPECIFIED, must_haves: int = 0) -> list[dict]:
+    """pay_pct / pay_phrase: percentile of the salary the client expects to hire at (or the top of the
+    band). Thresholds have tolerance: 22nd and 45th percentile, not 25th and 50th."""
+    flags = []
+
+    def add(level, issue, why, evidence, assumption, action):
+        flags.append(dict(level=level, issue=issue, why=why, evidence=evidence, assumption=assumption,
+                          action=action))
+
+    bottom = pay_phrase.startswith("below") or (pay_pct is not None and pay_pct < 22)
+    under = bottom or (pay_pct is not None and pay_pct < 45)
     small_pool = pool is not None and not pd.isna(pool) and pool < 1_000
+    pct_txt = "below the 10th" if pay_phrase.startswith("below") else (
+        f"about the {ordinal(round(pay_pct))}" if pay_pct is not None else "unknown")
 
-    if low_pay:
-        f.append(("Restrictive", "Pay tops out in the bottom quarter of local pay",
-                  "Raise the ceiling, or target earlier-career candidates and adjust the requirements to match"))
-    elif below_median:
-        f.append(("Concern", "Pay tops out below the local median",
-                  "Expect to win mainly less experienced candidates, or candidates motivated by something other than pay"))
-    if years >= 8 and below_median:
-        f.append(("Concern", f"Asks for {years}+ years of experience at below-median pay",
-                  "Experienced engineers usually already earn above the median; lower the years or raise the band"))
-    if on_site == "On-site only" and small_pool and not relocation:
-        f.append(("Restrictive", "On-site only, no relocation, and a small local talent pool",
-                  "Offer relocation help or hybrid days so candidates outside commuting range become viable"))
-    elif on_site == "On-site only" and not relocation:
-        f.append(("Watch", "On-site only with no relocation help limits you to commuting distance",
-                  "Consider relocation assistance for a hard-to-fill role"))
-    elif small_pool and not relocation:
-        f.append(("Concern", "Small local talent pool and no relocation help",
-                  "Budget for relocation or widen the search radius"))
+    if bottom:
+        add(SIGNIFICANT, f"{pay_label} sits in the bottom quarter of local pay",
+            "Most people already doing this job locally earn more, so most candidates would take a cut.",
+            f"BLS pay distribution for the role: {pct_txt} percentile (calculated).",
+            "The BLS distribution covers all experience levels and is aged to today.",
+            "Raise the ceiling, or target earlier-career candidates and scale the requirements to match.")
+    elif under:
+        add(POTENTIAL, f"{pay_label} is below the local median",
+            "Below-median pay mainly attracts less experienced candidates or people moving for other reasons.",
+            f"BLS pay distribution for the role: {pct_txt} percentile (calculated).",
+            "The 45th percentile is used as the cutoff, so offers near the median are not flagged.",
+            "Confirm how much flexibility exists above the posted band before the search starts.")
+    if years >= 8 and under:
+        add(SIGNIFICANT if bottom else POTENTIAL, f"Asks for {years}+ years of experience at below-median pay",
+            "Engineers with this much experience usually earn above the median for the role.",
+            f"Pay at {pct_txt} percentile with {years}+ years required.",
+            "Seniority and pay percentile are linked by a rule of thumb, not BLS data.",
+            "Lower the years required, or raise pay toward the median or above.")
+    if work == "On-site" and relocation == "Not offered":
+        if small_pool:
+            add(SIGNIFICANT, "On-site only, no relocation help, and a small local talent pool",
+                "Candidates must already live within commuting distance, and few do this job locally.",
+                f"About {pool:,.0f} people hold this role in the metro (published BLS employment).",
+                "Employed workers are not the same as people open to a move.",
+                "Offer relocation assistance or some hybrid days to widen the pool.")
+        else:
+            add(POTENTIAL, "On-site only with no relocation help",
+                "The search is limited to commuting distance.",
+                "Work arrangement and relocation policy as entered.",
+                "Assumes few qualified candidates will relocate at their own cost.",
+                "Consider relocation assistance if the local pool runs thin.")
+    elif relocation == "Not offered" and small_pool and work != "Remote":
+        add(POTENTIAL, "Small local talent pool and no relocation help",
+            "Few people do this job locally, and candidates from elsewhere would move at their own cost.",
+            f"About {pool:,.0f} people hold this role in the metro (published BLS employment).",
+            "Employed workers are not the same as people open to a move.",
+            "Budget for relocation or widen the search radius.")
     if clearance == "Active clearance required":
-        f.append(("Restrictive", "Requires an active security clearance",
-                  "Accept candidates who can obtain one, if the program schedule allows the wait"))
+        add(SIGNIFICANT, "An active security clearance is required",
+            "Only people who already hold a clearance qualify, a small share of most engineering pools.",
+            "Requirement as entered; public data does not show how many local engineers hold clearances.",
+            "Assumes the program cannot wait for a new clearance to be granted.",
+            "Ask whether candidates who can obtain a clearance would be accepted.")
     elif clearance == "Must be able to obtain":
-        f.append(("Watch", "Candidates must be able to obtain a clearance", "Screen early for eligibility"))
-    if citizenship:
-        f.append(("Watch", "U.S. citizenship or ITAR restrictions",
-                  "Excludes visa holders; H-1B filing data is a weaker benchmark for this role"))
+        add(POTENTIAL, "Candidates must be able to obtain a security clearance",
+            "Eligibility rules narrow the pool and add time before the person can start on the program.",
+            "Requirement as entered.", "Eligibility is decided by the government process, not by this tool.",
+            "Screen early for eligibility and confirm the timeline with the client.")
+    if citizenship == "Required":
+        add(POTENTIAL, "U.S. citizenship is required",
+            "Excludes permanent residents and visa holders.",
+            "Requirement as entered.", "The client's legal or compliance team confirms what is actually required.",
+            "Confirm whether the requirement is citizenship specifically or a narrower export-control rule.")
+    if export_control == "Applies":
+        add(POTENTIAL, "Export controls (ITAR/EAR) apply",
+            "Access to controlled data can depend on a person's status, which can narrow the pool.",
+            "Requirement as entered.",
+            "Export-control eligibility is a legal determination by the employer; this tool does not make it.",
+            "Ask the client's export-control contact which candidates they can consider.")
     if license_req == "Required":
-        f.append(("Concern", "Professional license (such as a PE) required",
-                  "Make it preferred, or accept candidates on track to licensure (EIT/FE passed)"))
+        evidence = "Requirement as entered."
+        if occupation == "Civil engineers":
+            evidence += " About 10,900 people pass a civil PE exam a year vs about 23,600 projected civil openings (Week 03)."
+        add(POTENTIAL, "A professional license (such as a PE) is required",
+            "Only licensed engineers qualify, and licensure takes years to earn.",
+            evidence, "Assumes the license is needed at hire rather than within a set period.",
+            "Make it preferred, or accept candidates on a path to licensure (FE/EIT passed).")
     if must_haves >= 5:
-        f.append(("Restrictive", f"{must_haves} must-have skills or tools",
-                  "Separate true must-haves (two or three) from trainable nice-to-haves"))
+        add(SIGNIFICANT, f"{must_haves} must-have skills or tools",
+            "Each extra must-have removes candidates who match everything else.",
+            "Count of must-haves as entered.", "Assumes each listed item is a hard screen.",
+            "Keep two or three true must-haves and move the rest to preferred or trainable.")
     elif must_haves >= 3:
-        f.append(("Watch", f"{must_haves} must-have skills or tools", "Confirm each one is truly required on day one"))
-    return sorted(f, key=lambda x: LEVEL_ORDER[x[0]])
+        add(POTENTIAL, f"{must_haves} must-have skills or tools",
+            "Several hard screens together narrow the pool quickly.",
+            "Count of must-haves as entered.", "Assumes each listed item is a hard screen.",
+            "Confirm each one is truly needed on day one.")
+
+    missing = [name for name, v in (("work arrangement", work), ("relocation policy", relocation),
+                                    ("citizenship requirement", citizenship), ("export controls", export_control),
+                                    ("security clearance", clearance), ("licensure", license_req))
+               if v == NOT_SPECIFIED]
+    if missing and len(missing) < 6:
+        add(INSUFFICIENT, "Not yet specified: " + ", ".join(missing),
+            "These requirements often decide how wide the search can go.", "No answer entered.",
+            "Nothing is assumed for unspecified items.", "Confirm them with the hiring manager.")
+    return sorted(flags, key=lambda f: LEVEL_ORDER[f["level"]])
 
 
 # ---------------------------------------------------------------------------
@@ -357,3 +445,15 @@ def sourcing_strategy(pct: float | None, phrase: str, lq: float | None, workers:
     if deep:
         return "Needs a strong pitch"
     return "Low priority"
+
+
+def relocation_equivalent(pay: float, row_from: pd.Series, row_to: pd.Series,
+                          f_from: float = 1.0, f_to: float = 1.0) -> tuple[float, str]:
+    """Pay in the destination metro at the same percentile as `pay` in the origin metro.
+    Outside the published 10th-90th range, falls back to the ratio of the two medians."""
+    p, _ = percentile_of(pay, row_from, f_from)
+    if p is not None:
+        v = pay_at(p, row_to, f_to)
+        if v is not None:
+            return v, f"same percentile ({ordinal(round(p))})"
+    return pay * (row_to["A_MEDIAN"] * f_to) / (row_from["A_MEDIAN"] * f_from), "ratio of the two medians"

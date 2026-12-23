@@ -1,26 +1,24 @@
-# Engineering Offer Competitiveness Checker
+# Engineering Market Intelligence (Offer Checker)
+
+**The questions I get asked:** "Is our offer competitive? What will slow this search? Where should we look?"
 
 **Try it: [engineering-offer-checker.streamlit.app](https://engineering-offer-checker.streamlit.app)**
 
-**The question I get asked:** "Is our offer competitive?"
+A decision-support tool for engineering searches, built on public data. Set up the search once in the sidebar (job title or BLS occupation, hiring metro, salary or pay band, expected hiring salary, seniority, and optional requisition details), and every tab works from the same setup:
 
-Pick an engineering role (or a job title), a metro, and a salary or pay band. The app estimates where that salary lands in the local pay distribution ("This offer is at the 31st percentile for civil engineers in Phoenix, AZ"), shows how far it is from the median, flags which requirements will slow the search, and ranks the metros where to source.
+| Tab | What it answers |
+|---|---|
+| **Overview** | Key numbers (proposed pay, expected hiring salary, published and adjusted market median, percentile, employment), the pay distribution chart, a written consultant interpretation, a two-occupation comparison and a copy-ready client summary |
+| **Requisition** | Rule-based flags (significant constraint, potential constraint, insufficient information), each with why it matters, the evidence, the assumption and an adjustment to consider; plus indicative market conditions |
+| **Talent markets** | Local, national relocation and remote sourcing views; metros ranked into Primary, Needs a strong pitch, Secondary and Low priority by pay position and talent depth (employment and BLS location quotient), with warnings when the client's work or relocation policy rules a mode out |
+| **Employers** | DOL H-1B wage filings by employer for the role and metro, with staffing-firm filter, title filter, minimum filings, sample-size and concentration warnings, and CSV download |
+| **Scenarios** | Save up to four versions of a requisition (pay, expected salary, location, work arrangement, relocation, experience) and compare positioning, constraints and sourcing options side by side |
+| **Tools** | Candidate raise calculator (uses compensation expectations where pay-history questions are barred), contract rate to annual salary, and relocation pay comparison between metros |
+| **Methodology** | Sources and vintages, evidence labels, calculation methods and industry pay table |
 
-- **Job-title shortcuts:** common search titles (design/responsible engineer, test engineer, controls engineer, MEP engineer and others) pick the BLS occupations they usually fall under. BLS classifies jobs by duties, not titles, so many titles straddle two occupations.
-- **Two-role comparison:** puts the same offer against a second occupation side by side, e.g. an aerospace design engineer measured against both aerospace and mechanical engineers. The gap between the two shows which employers a client is really competing with.
-- **Pay bands:** enter a band (say \$105k–\$140k) instead of one number to see the percentile range it covers and the share of local workers the top of the band out-pays.
-- **Hiring industry (optional):** adjusts local pay by how much the industry pays the role nationally, relative to all industries, using 17 curated 4-digit NAICS industries (A/E firms, MEP contractors, utilities, aerospace, semiconductors, medical devices and others). BLS publishes industry pay nationally only, so the adjustment is an estimate.
-- **Search difficulty:** a 0–7 rule of thumb (Easier / Moderate / Hard) from the local talent pool, where the pay lands (weighted most), and the metro's engineering market pressure tier from [Week 02](../../02-tightest-metros). It can't see niche requirements (clearances, ITAR, specific software, licensure), which usually make a search harder.
-- **Recent employer wage filings (H-1B):** employers that filed H-1B wage commitments for the role in the metro, with filings, median filed wage, range and typical title, plus the share of filings above the offer or band ([Week 04](../../04-competitor-pay)). Staffing and IT-services filers are hidden by default (name-based flag), with warnings for small samples and for one employer dominating. These are filings, not open jobs or hires, and only visa-sponsoring employers appear.
-- **Requisition check:** enter years required, work arrangement, relocation, clearance, citizenship/ITAR, licensure and must-have skills. Transparent rules (no score) flag what is restrictive, a concern or worth watching, each with a suggested fix for the client conversation.
-- **Where to source:** every metro with 500+ people in the role, sorted into Primary, Needs a strong pitch, Secondary and Low priority, from where the pay would rank there and how much talent the metro has (size and BLS location quotient).
-- **Calculators:** the offer needed to move a candidate at an assumed raise, and contract hourly rate to annual salary (and back), each placed in the local pay distribution.
-- **Copy-ready summary:** a short plain-text market check, with a link back to the exact view, to paste into a client email.
-- **Seniority benchmark (optional, rule of thumb):** compares the offer with the pay band a competitive offer typically targets at that level, and says how much it would take to reach it.
-- **Shareable links:** the page address updates with your inputs, so a specific check can be sent as a link.
-- **Small-sample flag:** warns when few people hold the role in a metro and BLS estimates are less precise.
+Covers 12 engineering and related occupations across 388 metros plus national: civil, mechanical, electrical, electronics, industrial, environmental and aerospace engineers; engineers (all other); architectural & engineering managers; civil engineering technologists; and architectural/civil and mechanical drafters.
 
-Covers 12 roles across 388 metros plus national: civil, mechanical, electrical, electronics, industrial, environmental and aerospace engineers; engineers (all other); architectural & engineering managers; civil engineering technologists; and architectural/civil and mechanical drafters.
+Shared links reproduce the non-confidential settings (occupation, metro, pay, expected salary, seniority, comparison, industry). Requisition details are never written into the link.
 
 ## Evidence labels
 Every result says what kind of number it is: **published** (BLS figures as released), **calculated** (percentiles interpolated from published ones), **modeled** (aging to today, industry adjustment) or **rule of thumb** (seniority bands, search difficulty). The published BLS median is always shown next to the adjusted one.
