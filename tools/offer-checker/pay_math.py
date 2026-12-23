@@ -533,3 +533,19 @@ def boolean_strings(titles: list[str], must: list[str], preferred: list[str] | N
     broad = " AND ".join(p for p in (t, ors(m[:3] + (preferred or [])[:2])) if p)
     narrow = " AND ".join(p for p in [t] + [_q(x) for x in m] + [ind] if p)
     return {"broad": broad, "narrow": narrow}
+
+
+# ---------------------------------------------------------------------------
+# Geography: distances between metros and cost-of-living (BEA Regional Price Parities)
+# ---------------------------------------------------------------------------
+def miles_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in miles between two points (haversine)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 3958.8 * 2 * math.asin(math.sqrt(a))
+
+
+def price_equivalent(pay: float, rpp_from: float, rpp_to: float) -> float:
+    """Pay needed in the destination for the same buying power, using BEA price levels (U.S. = 100)."""
+    return pay * rpp_to / rpp_from

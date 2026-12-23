@@ -10,7 +10,7 @@ A decision-support tool for engineering searches, built on public data. Set up t
 |---|---|
 | **Overview** | Key numbers (proposed pay, expected hiring salary, published and adjusted market median, percentile, employment), the pay distribution chart, a written consultant interpretation, a two-occupation comparison and a copy-ready client summary |
 | **Requisition** | Rule-based flags (significant constraint, potential constraint, insufficient information), each with why it matters, the evidence, the assumption and an adjustment to consider; plus indicative market conditions |
-| **Talent markets** | Local, national relocation and remote sourcing views; metros ranked into Primary, Needs a strong pitch, Secondary and Low priority by pay position and talent depth (employment and BLS location quotient), with warnings when the client's work or relocation policy rules a mode out |
+| **Talent markets** | Local hiring (with a commuting radius showing nearby metros and their combined talent), national relocation and remote hiring. Metros are ranked Primary, Needs a strong pitch, Secondary or Low priority by pay position and talent depth, shown on a U.S. map and a sortable table with workforce size and BLS location quotient side by side, distance from the hiring location (Census Gazetteer), BEA price level, and each metro's typical pay restated at the hiring metro's prices. Warnings appear when the client's work or relocation policy rules a mode out |
 | **Employers** | DOL H-1B wage filings by employer for the role and metro, with staffing-firm filter, title filter, minimum filings, sample-size and concentration warnings, and CSV download |
 | **Scenarios** | Save a baseline and up to three alternatives (pay, expected salary, location, work arrangement, relocation, experience, requirements); compare side by side with change-vs-baseline rows; rename, duplicate, delete, make baseline, or load any scenario back into the setup; pick which go into the detailed PDF. Plus a compensation sensitivity table (+$5k to +$20k) |
 | **Tools** | Candidate raise calculator (uses compensation expectations where pay-history questions are barred), offer package comparison (base, target bonus, signing, relocation), contract rate to annual salary with an internal-only bill-rate and margin section that never appears in client views or reports, relocation pay comparison, and a Boolean search builder from occupation title synonyms and the requisition's skills |
@@ -61,6 +61,7 @@ python tools/offer-checker/prepare_data.py
 python tools/offer-checker/prepare_industry.py
 python tools/offer-checker/prepare_pressure.py   # after re-running 02-tightest-metros/02b_robustness.py
 python 04-competitor-pay/04_lca_competitors.py   # yearly, after DOL posts the fiscal-year Q4 file
+python tools/offer-checker/prepare_geo.py        # metro locations (Census) and price parities (BEA), yearly
 ```
 These rewrite `oews_engineering_pay.csv`, `oews_industry_pay.csv` and `metro_pressure.csv`, the small files the app reads. The industry script downloads BLS's national industry file (`oesmYYin4.zip`) once.
 

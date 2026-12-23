@@ -25,7 +25,7 @@ import pay_math
 importlib.reload(pay_math)  # the hosted app can keep an old copy in memory after an update
 
 from pay_math import (DEFAULT_CUTS, POSITIONS, TITLE_SYNONYMS, boolean_strings, contract_margin,  # noqa: E402
-                      offer_package)
+                      offer_package, miles_between, price_equivalent)
 from pay_math import (INSUFFICIENT, LEVEL_BANDS, NOT_SPECIFIED, PCT_COLS, POTENTIAL, SIGNIFICANT,  # noqa: E402
                       TITLE_ROLES, annualize, band_coverage, comp_note, competitor_view, hourly_equivalent,
                       industry_note, level_verdict, md_money, money, ordinal, pay_at, percentile_of, positioning,
@@ -46,6 +46,8 @@ IND_DATA = HERE / "oews_industry_pay.csv"
 PRESSURE = HERE / "metro_pressure.csv"
 COMP_EMP = HERE / "competitor_pay.csv"
 COMP_DIST = HERE / "competitor_pay_dist.csv"
+GEO = HERE / "metro_geo.csv"
+US_MAP = "https://cdn.jsdelivr.net/npm/vega-datasets@2/data/us-10m.json"
 APP_URL = "https://engineering-offer-checker.streamlit.app/"
 REPO = "https://github.com/TylerRyan432/engineering-shortage-analysis"
 DOL_URL = "https://www.dol.gov/agencies/eta/foreign-labor/performance"
@@ -178,6 +180,11 @@ def reset_all():
     st.query_params.clear()
 
 
+@st.cache_data
+def load_geo(version: float = 0.0) -> pd.DataFrame | None:
+    return pd.read_csv(GEO, dtype={"AREA": str}) if version else None
+
+
 def months_since_survey(year: int) -> int:
     """OEWS estimates are for May of the survey year."""
     t = date.today()
@@ -236,6 +243,9 @@ d = load(stamp(DATA))
 ind = load_industry(stamp(IND_DATA))
 pressure = load_pressure(stamp(PRESSURE))
 competitors = load_competitors(stamp(COMP_EMP) + stamp(COMP_DIST))
+geo = load_geo(stamp(GEO))
+GEO_BY_AREA = {} if geo is None else geo.set_index("AREA").to_dict("index")
+RPP_YEAR = int(geo["RPP_YEAR"].dropna().max()) if geo is not None and "RPP_YEAR" in geo and geo["RPP_YEAR"].notna().any() else None
 year = int(d["YEAR"].max())
 occupations = sorted(d["OCCUPATION"].unique())
 
@@ -464,26 +474,77 @@ if pressure is not None and metro != "United States":
 difficulty = search_difficulty(emp, p_ref, ph_ref, tier, cuts) if metro != "United States" else None
 
 
-def sourcing_table(min_workers: int = 500, exclude_home: bool = False) -> pd.DataFrame:
+def home_geo() -> dict:
+    return GEO_BY_AREA.get(str(row["AREA"]), {}) if metro != "United States" else {}
+
+
+def sourcing_table(min_workers: int = 500, exclude_home: bool = False, max_miles: float | None = None
+                   ) -> pd.DataFrame:
+    """Metros for the role with sourcing priority; adds distance from the hiring metro and BEA price levels
+    when the geography file is present."""
     rank = {"Primary": 0, "Needs a strong pitch": 1, "Secondary": 2, "Low priority": 3}
+    hg = home_geo()
     out = []
     for _, r in areas[(areas["AREA_TITLE"] != "United States") & (areas["TOT_EMP"] >= min_workers)].iterrows():
         if exclude_home and r["AREA_TITLE"] == metro:
             continue
+        g = GEO_BY_AREA.get(str(r["AREA"]), {})
+        dist = (miles_between(hg["LAT"], hg["LON"], g["LAT"], g["LON"])
+                if hg.get("LAT") is not None and pd.notna(hg.get("LAT")) and pd.notna(g.get("LAT", float("nan")))
+                else None)
+        if max_miles is not None and (dist is None or dist > max_miles):
+            continue
         p, ph = percentile_of(ref_pay, r, factor)
         lq = r.get("LOC_QUOTIENT")
-        out.append({"Metro": short(r["AREA_TITLE"]),
-                    "Priority": sourcing_strategy(p, ph, lq, r["TOT_EMP"], competitive_pct=cuts[1]),
-                    "Workers": int(r["TOT_EMP"]),
-                    "Concentration": round(float(lq), 1) if pd.notna(lq) else None,
-                    "Pay percentile there": rank_txt(p, ph),
-                    "Local median": round(r["A_MEDIAN"] * factor, -2),
-                    "_r": None})
+        rec = {"Metro": short(r["AREA_TITLE"]),
+               "Priority": sourcing_strategy(p, ph, lq, r["TOT_EMP"], competitive_pct=cuts[1]),
+               "Workers": int(r["TOT_EMP"]),
+               "Concentration": round(float(lq), 1) if pd.notna(lq) else None,
+               "Pay percentile there": rank_txt(p, ph),
+               "Local median": round(r["A_MEDIAN"] * factor, -2)}
+        if GEO_BY_AREA:
+            rec["Distance (mi)"] = None if dist is None else round(dist)
+            rpp_ = g.get("RPP")
+            rec["Price level"] = None if rpp_ is None or pd.isna(rpp_) else round(float(rpp_), 1)
+            if hg.get("RPP") is not None and pd.notna(hg.get("RPP")) and rec["Price level"]:
+                rec["Local median in hiring-metro prices"] = round(price_equivalent(
+                    r["A_MEDIAN"] * factor, float(rpp_), float(hg["RPP"])), -2)
+            rec["_lat"], rec["_lon"] = g.get("LAT"), g.get("LON")
+        rec["_r"] = rank[rec["Priority"]]
+        out.append(rec)
     t = pd.DataFrame(out)
     if t.empty:
         return t
-    t["_r"] = t["Priority"].map(rank)
     return t.sort_values(["_r", "Workers"], ascending=[True, False]).drop(columns="_r")
+
+
+def public_cols(t: pd.DataFrame) -> pd.DataFrame:
+    return t[[c for c in t.columns if not c.startswith("_")]]
+
+
+def us_map(t: pd.DataFrame) -> alt.LayerChart | None:
+    """U.S. map of sourcing metros: circle size = people in the role, color = priority (also in the tooltip)."""
+    if t.empty or "_lat" not in t or t["_lat"].isna().all():
+        return None
+    pts = t.dropna(subset=["_lat", "_lon"])
+    states = alt.topo_feature(US_MAP, "states")
+    base = alt.Chart(states).mark_geoshape(fill="#F1F5F9", stroke="#CBD5E1", strokeWidth=0.6)
+    colors = alt.Scale(domain=["Primary", "Needs a strong pitch", "Secondary", "Low priority"],
+                       range=[TEAL, AMBER, BLUE, GREY])
+    tip = ["Metro", "Priority", alt.Tooltip("Workers:Q", format=","), "Pay percentile there",
+           alt.Tooltip("Local median:Q", format="$,.0f")] + (["Distance (mi)"] if "Distance (mi)" in pts else [])
+    dots = alt.Chart(pts).mark_circle(opacity=0.8, stroke="white", strokeWidth=0.6).encode(
+        longitude="_lon:Q", latitude="_lat:Q",
+        size=alt.Size("Workers:Q", scale=alt.Scale(range=[20, 900]), legend=None),
+        color=alt.Color("Priority:N", scale=colors, legend=alt.Legend(orient="bottom", title=None)),
+        tooltip=tip)
+    layers = [base, dots]
+    hg = home_geo()
+    if hg.get("LAT") is not None and pd.notna(hg.get("LAT")):
+        home = pd.DataFrame({"_lat": [hg["LAT"]], "_lon": [hg["LON"]], "label": [f"Hiring location: {where}"]})
+        layers.append(alt.Chart(home).mark_point(shape="diamond", size=220, filled=True, color=NAVY)
+                      .encode(longitude="_lon:Q", latitude="_lat:Q", tooltip=["label"]))
+    return alt.layer(*layers).project(type="albersUsa").properties(height=420)
 
 
 def rank_txt(p, ph) -> str:
@@ -628,8 +689,14 @@ def briefing_sourcing() -> dict | None:
     if metro == "United States":
         return None
     if work in ("On-site", "Hybrid") and relocation == "Not offered":
-        return {"note": f"The role is {work.lower()} and relocation is not offered, so sourcing is local: about "
-                        f"{emp:,.0f} people hold this role in {where}.", "rows": []}
+        note_ = (f"The role is {work.lower()} and relocation is not offered, so sourcing is local: about "
+                 f"{emp:,.0f} people hold this role in {where}.")
+        if home_geo().get("LAT") is not None:
+            near_ = sourcing_table(100, max_miles=60)
+            if len(near_) > 1:
+                note_ += (f" Within about 60 miles, {len(near_)} metros hold about {int(near_['Workers'].sum()):,} "
+                          "between them.")
+        return {"note": note_, "rows": []}
     if work == "Remote":
         note = "The role is remote. Markets ranked by pay position and depth of talent."
     elif relocation == "Offered":
@@ -640,7 +707,7 @@ def briefing_sourcing() -> dict | None:
     src = sourcing_table(500, exclude_home=True)
     if src.empty:
         return {"note": note, "rows": []}
-    top = src[src["Priority"].isin(["Primary", "Needs a strong pitch"])].head(6)
+    top = public_cols(src[src["Priority"].isin(["Primary", "Needs a strong pitch"])].head(6))
     rows = [[r[0], r[1], f"{r[2]:,}", r[4], money(r[5])] for r in top.itertuples(index=False)]
     return {"note": note, "rows": rows, "table": top}
 
@@ -1062,6 +1129,11 @@ with tabs[2]:
     t1, t2 = st.columns([2, 1])
     smode = t1.radio("Sourcing mode", ["Local hiring", "National relocation", "Remote hiring"], horizontal=True)
     min_w = t2.number_input("Minimum workers in the role per metro", 100, 20_000, 500, 100)
+    money_cfg = {"Local median": st.column_config.NumberColumn(format="$%d"),
+                 "Local median in hiring-metro prices": st.column_config.NumberColumn(format="$%d"),
+                 "Concentration": st.column_config.NumberColumn(format="%.1f×"),
+                 "Price level": st.column_config.NumberColumn(format="%.1f"),
+                 "Workers": st.column_config.NumberColumn(format="%d")}
     if smode == "Local hiring":
         if metro == "United States":
             st.info("Pick a hiring metro in the sidebar to see the local market.")
@@ -1078,8 +1150,20 @@ with tabs[2]:
             with cols[3], card():
                 st.metric("Market pressure tier", tier or "not rated")
                 st.caption("Week 02 index")
-            st.caption("Employed workers are not the same as available or interested candidates. Distance-based "
-                       "commuting areas are not included yet.")
+            if home_geo().get("LAT") is not None:
+                radius = st.slider("Commuting radius (miles, between metro center points)", 20, 150, 60, 10)
+                near = sourcing_table(100, max_miles=radius)
+                if len(near) > 1:
+                    tot = int(near["Workers"].sum())
+                    st.markdown(f"**{len(near)} metros** within {radius} miles, with about **{tot:,}** people in this "
+                                f"role between them (metros with 100+ in the role).")
+                    show(st.dataframe, public_cols(near).sort_values("Distance (mi)"), hide_index=True,
+                         column_config=money_cfg)
+                else:
+                    st.caption(f"No other metro with 100+ people in this role lies within {radius} miles.")
+                st.caption("Distances run between Census metro interior points, so they are approximate. Metros are "
+                           "large, and actual commutes depend on where the job and the candidate are.")
+            st.caption("Employed workers are not the same as available or interested candidates.")
     else:
         if smode == "National relocation" and relocation == "Not offered":
             st.warning("Relocation assistance is **not offered**, so these markets are only practical if the client "
@@ -1097,17 +1181,39 @@ with tabs[2]:
             counts = src["Priority"].value_counts()
             st.markdown(" · ".join(f"**{counts.get(x, 0)}** {x.lower()}" for x in
                                    ("Primary", "Needs a strong pitch", "Secondary", "Low priority")))
-            show(st.dataframe, src, hide_index=True, column_config={
-                "Local median": st.column_config.NumberColumn(format="$%d"),
-                "Concentration": st.column_config.NumberColumn(format="%.1f×"),
-                "Workers": st.column_config.NumberColumn(format="%d")})
-            st.download_button("Download this table (CSV)", src.to_csv(index=False).encode(),
+            mp = us_map(src)
+            if mp is not None:
+                show(st.altair_chart, mp)
+                st.caption("Circle size: people in the role. Color and tooltip: sourcing priority. Diamond: hiring "
+                           "location. The table below has the same information.")
+            sort_opts = ["Priority", "Workers", "Concentration", "Pay percentile there"] + (
+                ["Distance (mi)"] if "Distance (mi)" in src and src["Distance (mi)"].notna().any() else [])
+            sort_by = st.radio("Sort table by", sort_opts, horizontal=True)
+            view_t = public_cols(src)
+            if sort_by == "Pay percentile there":
+                key_ = src["Pay percentile there"].str.extract(r"(\d+)", expand=False).astype(float)
+                key_[src["Pay percentile there"].str.startswith("<")] = 0
+                key_[src["Pay percentile there"].str.startswith(">")] = 100
+                view_t = view_t.assign(_k=key_).sort_values("_k", ascending=False).drop(columns="_k")
+            elif sort_by in ("Workers", "Concentration"):
+                view_t = view_t.sort_values(sort_by, ascending=False)
+            elif sort_by == "Distance (mi)":
+                view_t = view_t.sort_values(sort_by)
+            show(st.dataframe, view_t, hide_index=True, column_config=money_cfg)
+            st.download_button("Download this table (CSV)", view_t.to_csv(index=False).encode(),
                                file_name=f"talent_markets_{occ.split()[0].lower()}.csv", mime="text/csv")
-            st.caption(f"**Primary:** pay ranks at the {ordinal(cuts[1])} percentile or higher there (the near-market range) "
-                       "and the metro has deep talent (5,000+ in the role, or 500+ and at least 1.2× the national "
-                       "concentration). **Needs a strong pitch:** deep talent, but the pay ranks below that. **Secondary:** competitive pay, thinner "
-                       "talent. Concentration is BLS's location quotient. Workers are employed, not necessarily "
-                       "looking (**rule of thumb**).")
+            notes = [f"**Primary:** pay ranks at the {ordinal(cuts[1])} percentile or higher there (the near-market "
+                     "range) and the metro has deep talent (5,000+ in the role, or 500+ and at least 1.2× the national "
+                     "concentration). **Needs a strong pitch:** deep talent, but the pay ranks below that. "
+                     "**Secondary:** competitive pay, thinner talent. Size and concentration are shown separately: a "
+                     "high location quotient alone does not mean a large pool. Workers are employed, not necessarily "
+                     "looking (**rule of thumb**)."]
+            if "Price level" in view_t:
+                notes.append(f"**Price level:** BEA Regional Price Parity ({RPP_YEAR}), all items, U.S. = 100. "
+                             "**Local median in hiring-metro prices:** what each metro's typical pay for the role buys, "
+                             "restated at the hiring metro's price level. BEA parities are metro-wide averages and "
+                             "include housing, so an individual's costs can differ.")
+            st.caption(" ".join(notes))
 
 # ===========================================================================
 # Scenarios
@@ -1296,9 +1402,14 @@ with tabs[5]:
             eq, how = relocation_equivalent(pay_in, ro, rd, factor, factor)
             st.markdown(f"{md_money(pay_in)} for {occ.lower()} in {short(origin)} is equivalent to about "
                         f"**{md_money(eq)}** in {short(dest)} ({how} of each metro's pay for this role).")
-            st.caption("Compares position in each metro's pay distribution for the occupation, which reflects "
-                       "local pay levels. It is not a cost-of-living index (BEA Regional Price Parities are not "
-                       "included yet).")
+            go, gd = GEO_BY_AREA.get(str(ro["AREA"]), {}), GEO_BY_AREA.get(str(rd["AREA"]), {})
+            if pd.notna(go.get("RPP", float("nan"))) and pd.notna(gd.get("RPP", float("nan"))):
+                pe = price_equivalent(pay_in, float(go["RPP"]), float(gd["RPP"]))
+                st.markdown(f"For the same **buying power**, {short(dest)} would take about **{md_money(pe)}** (BEA price "
+                            f"levels {go['RPP']:.1f} vs {gd['RPP']:.1f}, U.S. = 100, {RPP_YEAR}).")
+            st.caption("The first figure compares position in each metro's pay distribution for the occupation. The "
+                       "buying-power figure uses BEA Regional Price Parities (metro-wide, all items, including "
+                       "housing); an individual's costs can differ.")
 
 with tabs[5]:
     with card():
@@ -1332,6 +1443,10 @@ with tabs[6]:
          "Vintage": f"May {year}", "Evidence type": "Published, applied locally as a model"},
         {"Source": "DOL OFLC LCA (H-1B) disclosure data", "Used for": "Employer wage filings",
          "Vintage": period_txt, "Evidence type": "Public filings (not vacancies or hires)"},
+        {"Source": "U.S. Census Bureau 2023 Gazetteer (CBSA)", "Used for": "Map locations and distances",
+         "Vintage": "2023 metro definitions" if geo is not None else "not loaded", "Evidence type": "Published"},
+        {"Source": "BEA Regional Price Parities by MSA", "Used for": "Price levels and buying-power comparisons",
+         "Vintage": str(RPP_YEAR) if RPP_YEAR else "not loaded", "Evidence type": "Published; applied as a model"},
         {"Source": "Week 02 engineering market pressure index", "Used for": "Market conditions",
          "Vintage": "BLS OEWS + Indeed Hiring Lab postings", "Evidence type": "Calculated index"},
     ]), hide_index=True)

@@ -258,3 +258,40 @@ def test_every_occupation_has_synonyms():
     import pandas as pd_
     occs = set(pd_.read_csv(__import__("pathlib").Path(__file__).parent / "oews_engineering_pay.csv")["OCCUPATION"])
     assert occs <= set(TITLE_SYNONYMS)
+
+
+# ---------- geography ----------
+from pay_math import miles_between, price_equivalent  # noqa: E402
+
+
+def test_miles_between():
+    assert miles_between(34.05, -118.24, 34.05, -118.24) == pytest.approx(0)
+    assert miles_between(34.05, -118.24, 40.71, -74.01) == pytest.approx(2445, rel=0.01)   # LA to NYC
+
+
+def test_price_equivalent():
+    assert price_equivalent(100_000, 90, 115) == pytest.approx(127_777.78, rel=1e-6)
+
+
+def test_prepare_geo_parsers(tmp_path):
+    """Sample files in the Census Gazetteer and BEA MARPP layouts parse to the expected columns."""
+    import zipfile
+    import prepare_geo
+    gz = tmp_path / "g.zip"
+    with zipfile.ZipFile(gz, "w") as z:
+        z.writestr("2023_Gaz_cbsa_national.txt",
+                   "CSAFP\tCBSAFP\tGEOID\tNAME\tCBSA_TYPE\tALAND\tAWATER\tALAND_SQMI\tAWATER_SQMI\tINTPTLAT\tINTPTLONG      \n"
+                   "348\t31080\t31080\tLos Angeles-Long Beach-Anaheim, CA Metro Area\t1\t1\t1\t1\t1\t34.196398\t-118.261862     \n")
+    g = prepare_geo.read_gazetteer(gz)
+    assert g.iloc[0].to_dict() == {"AREA": "31080", "LAT": 34.196398, "LON": -118.261862}
+    rz = tmp_path / "r.zip"
+    with zipfile.ZipFile(rz, "w") as z:
+        z.writestr("MARPP_MSA_2008_2024.csv",
+                   'GeoFIPS,GeoName,Region,TableName,LineCode,IndustryClassification,Description,Unit,2023,2024\n'
+                   '" 00000",United States,,MARPP,3,...,RPPs: All items,Percent,100.0,100.0\n'
+                   '" 31080","Los Angeles-Long Beach-Anaheim, CA (Metropolitan Statistical Area)",,MARPP,3,...,'
+                   'RPPs: All items,Percent,117.1,117.6\n'
+                   '" 31080","Los Angeles-Long Beach-Anaheim, CA (Metropolitan Statistical Area)",,MARPP,4,...,'
+                   'RPPs: Goods,Percent,104.0,104.2\n')
+    r, yr = prepare_geo.read_rpp(rz)
+    assert yr == "2024" and r.to_dict("records") == [{"AREA": "31080", "RPP": 117.6}]
