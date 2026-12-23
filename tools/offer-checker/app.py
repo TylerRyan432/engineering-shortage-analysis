@@ -39,14 +39,19 @@ def show(fn, obj, **kw):
         return fn(obj, use_container_width=True, **kw)
 
 
+def stamp(p: Path) -> float:
+    """File modification time, so cached data reload when a data file changes."""
+    return p.stat().st_mtime if p.exists() else 0.0
+
+
 @st.cache_data
-def load() -> pd.DataFrame:
+def load(version: float = 0.0) -> pd.DataFrame:
     return pd.read_csv(DATA, dtype={"AREA": str})
 
 
 @st.cache_data
-def load_industry() -> pd.DataFrame | None:
-    return pd.read_csv(IND_DATA, dtype={"NAICS": str}) if IND_DATA.exists() else None
+def load_industry(version: float = 0.0) -> pd.DataFrame | None:
+    return pd.read_csv(IND_DATA, dtype={"NAICS": str}) if version else None
 
 
 def months_since_survey(year: int) -> int:
@@ -82,8 +87,8 @@ def rank_label(p, ph):
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
-d = load()
-ind = load_industry()
+d = load(stamp(DATA))
+ind = load_industry(stamp(IND_DATA))
 year = int(d["YEAR"].max())
 occupations = sorted(d["OCCUPATION"].unique())
 
