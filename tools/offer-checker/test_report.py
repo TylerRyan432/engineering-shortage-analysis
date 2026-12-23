@@ -43,3 +43,14 @@ def test_printable_report_is_self_contained_and_escapes_input():
     assert "<script>" not in html
     assert "$172,000" in html
     assert "Recommended actions" in html
+
+
+def test_client_report_combines_roles():
+    from report import build_client_report
+    roles = [{"ctx": CTX, "summary": ["Role A", "Los Angeles, CA", "$105k-$140k", "$172k", "<10th-27th",
+                                      "Substantial compensation concern"], "headline": "Role A: concern."},
+             {"ctx": dict(CTX, title="Role B", flags=[]), "summary": ["Role B", "Remote, U.S.", "$80k-$110k", "$108k",
+                                                                      "22nd-52nd", "Potential compensation constraint"]}]
+    pdf = build_client_report(roles, prepared_for="Example Co", contact="Name", include_links=True)
+    assert pdf[:5] == b"%PDF-" and len(pdf) > 3_000
+    assert build_client_report(roles[:1])[:5] == b"%PDF-"

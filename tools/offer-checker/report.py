@@ -46,6 +46,11 @@ class Report(FPDF):
                   align="C")
 
     # ---- building blocks ----
+    def keep(self, mm: float):
+        """Start a new page if fewer than mm millimetres are left, so a heading is not stranded from its text."""
+        if self.get_y() + mm > self.h - self.b_margin:
+            self.add_page()
+
     def h1(self, text):
         self.set_font("Helvetica", "B", 18)
         self.set_text_color(*NAVY)
@@ -181,17 +186,28 @@ def build_pdf(ctx: dict) -> bytes:
     sourcing (dict with note, rows), employers (str or None), sources (list), qualifications (list), link."""
     pdf = Report(ctx["title"])
     pdf.add_page()
+    _role_section(pdf, ctx)
+    return bytes(pdf.output())
+
+
+def _role_section(pdf: Report, ctx: dict, *, in_pack: bool = False) -> None:
+    """One role's assessment. In a client pack the date/contact line, sources and link are printed once
+    for the whole report instead of on every role."""
     pdf.h1(ctx["title"])
-    pdf.para(ctx["subtitle"] + f"  |  Prepared {ctx.get('report_date') or date.today():%B %d, %Y}", size=9, color=GREY)
-    if ctx.get("contact"):
+    if in_pack:
+        pdf.para(ctx["subtitle"], size=9, color=GREY)
+    else:
+        pdf.para(ctx["subtitle"] + f"  |  Prepared {ctx.get('report_date') or date.today():%B %d, %Y}", size=9, color=GREY)
+    if ctx.get("contact") and not in_pack:
         pdf.para(f"Prepared by: {ctx['contact']}", size=8.5, color=GREY)
     pdf.ln(1)
     pdf.kpis(ctx["kpis"])
     pdf.h2("Compensation benchmark")
     pdf.pay_chart(ctx["points"], ctx["band_lo"], ctx["band_hi"], ctx["is_band"], ctx.get("expected"),
                   ctx.get("level_range"))
-    for f in ctx["findings"]:
+    for f in (ctx["findings"][:1] if in_pack and ctx["flags"] else ctx["findings"]):
         pdf.para(f)
+    pdf.keep(28)
     pdf.h2("Principal search constraints")
     if ctx["flags"]:
         for level, issue, action in ctx["flags"]:
@@ -201,6 +217,7 @@ def build_pdf(ctx: dict) -> bytes:
             pdf.para(f"Consider: {action}", size=9)
     else:
         pdf.para(ctx.get("no_flags_text", "No requisition details were assessed."), size=9, color=GREY)
+    pdf.keep(24)
     pdf.h2("Recommended client actions")
     for a in ctx["actions"]:
         pdf.bullet(a)
@@ -223,11 +240,13 @@ def build_pdf(ctx: dict) -> bytes:
                 pdf.multi_cell(0, 4.5, clean(f"{level}: {issue}"), align="L", new_x="LMARGIN", new_y="NEXT")
                 pdf.para(f"Evidence: {evidence} Assumption: {assumption}", size=8, color=GREY)
     if ctx.get("sourcing") and ctx["sourcing"]["rows"]:
+        pdf.keep(45)
         pdf.h2("Where to source")
         pdf.para(ctx["sourcing"]["note"], size=8.5, color=GREY)
         pdf.table(["Metro", "Priority", "People in role", "Pay percentile there", "Local median"],
-                  ctx["sourcing"]["rows"], [50, 40, 28, 34, 28])
+                  ctx["sourcing"]["rows"][:4] if in_pack else ctx["sourcing"]["rows"], [50, 40, 28, 34, 28])
     if ctx.get("employers"):
+        pdf.keep(36)
         pdf.h2("Employer wage filings")
         pdf.para(ctx["employers"], size=9)
     if ctx.get("detailed") and ctx.get("scenarios"):
@@ -240,6 +259,8 @@ def build_pdf(ctx: dict) -> bytes:
         pdf.h2("Methods")
         for m in ctx["methods"]:
             pdf.bullet(m, size=8, color=GREY)
+    if in_pack:
+        return
     pdf.h2("Sources and qualifications")
     for s in ctx["sources"]:
         pdf.bullet(s, size=8, color=GREY)
@@ -248,4 +269,52 @@ def build_pdf(ctx: dict) -> bytes:
     if ctx.get("link"):
         pdf.ln(1)
         pdf.para(f"Interactive version: {ctx['link']}", size=7.5, color=GREY)
+
+
+def _dedupe(items):
+    seen, out = set(), []
+    for x in items:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
+
+
+def build_client_report(roles: list[dict], *, prepared_for: str = "", contact: str = "", report_date=None,
+                        include_links: bool = False) -> bytes:
+    """Several roles in one client-ready PDF: a cover summary, one section per role, then sources and
+    qualifications once. Each item in roles is {"ctx": role context as for build_pdf, "summary": [cells]}
+    where summary = [role, location, proposed base, market median today, pay percentile, positioning]."""
+    when = report_date or date.today()
+    pdf = Report("Compensation market assessment" + (f" - {prepared_for}" if prepared_for else ""))
+    pdf.add_page()
+    pdf.h1("Compensation market assessment")
+    line = (f"Prepared for {prepared_for}  |  " if prepared_for else "") + f"{when:%B %d, %Y}"
+    pdf.para(line, size=9.5, color=GREY)
+    if contact:
+        pdf.para(f"Contact: {contact}", size=8.5, color=GREY)
+    n = len(roles)
+    pdf.para(f"This report compares the proposed base pay for {n} role{'s' if n != 1 else ''} with public labor market "
+             "data: U.S. Bureau of Labor Statistics wage percentiles for the occupation and location, aged to today, "
+             "plus visa wage filings by employers where the sample is large enough. Positioning labels are interpretive "
+             "rules of thumb, not predictions of time to fill or offer acceptance.", size=9)
+    pdf.h2("Summary")
+    pdf.table(["Role", "Location", "Proposed base", "Median today", "Pay percentile", "Positioning"],
+              [r["summary"] for r in roles], [40, 26, 24, 20, 22, 48])
+    pdf.h2("Key points")
+    for r in roles:
+        if r.get("headline"):
+            pdf.bullet(r["headline"], size=9)
+    for r in roles:
+        pdf.add_page()
+        _role_section(pdf, r["ctx"], in_pack=True)
+    pdf.h2("Sources and qualifications")
+    for s in _dedupe(x for r in roles for x in r["ctx"]["sources"]):
+        pdf.bullet(s, size=8, color=GREY)
+    for q in _dedupe(x for r in roles for x in r["ctx"]["qualifications"]):
+        pdf.bullet(q, size=8, color=GREY)
+    if include_links:
+        for r in roles:
+            if r["ctx"].get("link"):
+                pdf.para(f"Interactive version ({r['ctx']['title']}): {r['ctx']['link']}", size=7, color=GREY)
     return bytes(pdf.output())

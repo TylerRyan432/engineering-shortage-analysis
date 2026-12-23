@@ -189,3 +189,25 @@ def test_custom_cutoffs_share_and_out_of_range_url():
     assert next(n.value for n in at.number_input if n.label == "Base salary offered ($ per year)") == 600000
     assert at.session_state["cut1"] == 20
     assert at.query_params["cuts"] == "20,35,65,85"
+
+
+def test_client_report_pack_bonus_and_exception():
+    at = st_testing.AppTest.from_file(APP, default_timeout=120)
+    for k_, v_ in {"title": "Mechanical design engineer", "metro": "Pittsburgh, PA", "mode": "band",
+                   "salary": "100000", "salary_max": "115000"}.items():
+        at.query_params[k_] = v_
+    at.session_state["req_rtitle"] = "Senior Mechanical Engineer"
+    at.session_state["req_bon_lo"] = 10.0
+    at.session_state["req_bon_hi"] = 12.0
+    at.session_state["req_stretch"] = 125000
+    at.run()
+    assert not at.exception
+    next(b for b in at.button if b.label == "Add this role to the client report").click()
+    at.run()
+    assert not at.exception
+    pack = at.session_state["client_pack"]
+    assert len(pack) == 1 and pack[0]["summary"][0] == "Senior Mechanical Engineer"
+    text = " ".join(pack[0]["ctx"]["findings"])
+    assert "target total cash" in text and "exception maximum" in text
+    # client details never go into the shareable link
+    assert "rtitle" not in str(dict(at.query_params)) and "Senior Mechanical" not in str(dict(at.query_params))

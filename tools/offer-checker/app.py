@@ -150,9 +150,10 @@ def today_pt() -> date:
 
 REQ_KEYS = {"req_years": 0, "req_work": NOT_SPECIFIED, "req_reloc": NOT_SPECIFIED, "req_cit": NOT_SPECIFIED,
             "req_export": NOT_SPECIFIED, "req_clear": NOT_SPECIFIED, "req_lic": NOT_SPECIFIED, "req_must": "",
-            "req_pref": "", "req_type": NOT_SPECIFIED}
+            "req_pref": "", "req_type": NOT_SPECIFIED, "req_rtitle": "", "req_bon_lo": 0.0, "req_bon_hi": 0.0,
+            "req_stretch": 0}
 CUT_KEYS = ("cut1", "cut2", "cut3", "cut4")
-KEEP_STATE = ("scenarios", "recent", "report_scen", "saved_searches")
+KEEP_STATE = ("scenarios", "recent", "report_scen", "saved_searches", "client_pack", "pack_client", "pack_contact")
 
 
 def settings_to_state(qp_: dict) -> dict:
@@ -346,6 +347,23 @@ level = kselect(sb, "Seniority benchmark (rule of thumb)", levels, "w_level", le
                 help="BLS does not publish pay by experience level. Each level maps to an assumed percentile band "
                      "(entry 10th–25th, intermediate 25th–50th, senior 50th–75th, lead 75th–90th).")
 
+with sb.expander("Bonus, exception maximum and report title (optional)"):
+    st.caption("For client reports. These stay on this screen and are not put in shared links.")
+    for key_ in ("req_rtitle", "req_bon_lo", "req_bon_hi", "req_stretch"):
+        st.session_state.setdefault(key_, REQ_KEYS[key_])
+    report_title = st.text_input("Role title on reports", key="req_rtitle", placeholder="e.g. Senior Test Engineer",
+                                 help="The client's own job title. Leave blank to use the shortcut or BLS occupation.").strip()
+    bc1, bc2 = st.columns(2)
+    bonus_lo = bc1.number_input("Target bonus from (% of base)", 0.0, 100.0, step=0.5, key="req_bon_lo")
+    bonus_hi = bc2.number_input("to (%, optional)", 0.0, 100.0, step=0.5, key="req_bon_hi")
+    bonus_lo, bonus_hi = (min(bonus_lo, bonus_hi), max(bonus_lo, bonus_hi)) if bonus_hi else (bonus_lo, bonus_lo)
+    if not bonus_lo:
+        bonus_lo = bonus_hi
+    stretch = st.number_input("Exception maximum ($, optional)", 0, 1_000_000, step=1_000, key="req_stretch",
+                              help="The most the client would approve for an exceptional candidate, if above the "
+                                   "posted pay. Shown as its own percentile; the posted pay is still the benchmark.")
+    stretch = stretch if stretch and stretch > band_hi else None
+
 with sb.expander("Advanced settings"):
     compare_opts = [NO_COMPARE] + [o for o in occupations if o != occ]
     occ2 = kselect(st, "Compare with a second occupation", compare_opts, "w_occ2", NO_COMPARE)
@@ -503,7 +521,7 @@ where = "United States" if metro == "United States" else short(metro)
 prem = premium_for(occ)
 factor = age * (prem or 1.0)
 row = area_row(occ)
-role_label = title if title != NO_TITLE else occ
+role_label = report_title or (title if title != NO_TITLE else occ)
 
 if row is None:
     st.title("Engineering Market Intelligence")
@@ -671,6 +689,17 @@ def build_interpretation() -> tuple[str, str, list[str]]:
         p1 += (f" No expected hiring salary was given, so the band midpoint ({md_money(ref_pay)}, {ph_ref}) is used "
                "for illustration; it is not the client's stated target.")
     p1 += f" Market positioning: **{pos.lower()}** (median about {md_money(median)})."
+    if stretch:
+        p_st, ph_st = percentile_of(stretch, row, factor)
+        p1 += (f" The exception maximum of {md_money(stretch)} would sit {ph_st} "
+               f"({positioning(p_st, ph_st, cuts).lower()}), for an exceptional candidate only.")
+    if bonus_lo:
+        bon_txt = f"{bonus_lo:g}%" if bonus_lo == bonus_hi else f"{bonus_lo:g}–{bonus_hi:g}%"
+        tc_lo, tc_hi = band_lo * (1 + bonus_lo / 100), band_hi * (1 + bonus_hi / 100)
+        tc_txt = md_money(tc_lo) if not is_band and bonus_lo == bonus_hi else f"{md_money(tc_lo)}–{md_money(tc_hi)}"
+        p1 += (f" A target bonus of {bon_txt} puts target total cash at about {tc_txt}. BLS wage figures exclude "
+               "nonproduction bonuses such as annual performance bonuses, so base pay is compared like-for-like and "
+               "the bonus is additional value to present to candidates, not part of the benchmark.")
     if pos_noage != pos:
         p1 += (f" Without wage aging (published May {year} figures), the positioning would read "
                f"**{pos_noage.lower()}**, so the conclusion depends on the aging assumption.")
@@ -937,6 +966,65 @@ def export_buttons(key: str):
     st.caption("Client briefing link (pay setup only; excludes requisition details):")
     st.code(client_link, language=None)
     st.caption("Reports may include entered requisition assumptions and contact details. Review before sharing.")
+
+
+def pack_entry() -> dict:
+    """This role, ready for a multi-role client report (both report depths, plus its summary row)."""
+    pct_txt = (f"{tight(cov['lo_label'])}-{tight(cov['hi_label'])}" if is_band else tight(cov["hi_label"]))
+    pay_txt = f"{k(band_lo)}-{k(band_hi)}" if is_band else k(offer)
+    loc = "Remote, U.S." if metro == "United States" and work == "Remote" else where
+    head = (f"{role_label} ({loc}): {pos.lower()}. "
+            + (f"The band {cov['span']}" if is_band else f"The offer lands {cov['hi_phrase']}")
+            + f" for {occ.lower()}; the median today is about {money(round(median, -2))}.")
+    if expected:
+        head += f" The expected hiring salary of {money(expected)} sits {exp_cov[1]}."
+    if stretch:
+        head += f" The exception maximum of {money(stretch)} would sit {percentile_of(stretch, row, factor)[1]}."
+    if bonus_lo:
+        bt_ = f"{bonus_lo:g}%" if bonus_lo == bonus_hi else f"{bonus_lo:g}-{bonus_hi:g}%"
+        head += (f" A target bonus of {bt_} brings target total cash to about "
+                 f"{money(round(band_lo * (1 + bonus_lo / 100), -2))}-{money(round(band_hi * (1 + bonus_hi / 100), -2))}.")
+    return {"key": f"{role_label}|{where}", "ctx": report_context(False), "ctx_detailed": report_context(True),
+            "summary": [role_label, loc, pay_txt, k(median), pct_txt, pos], "headline": head}
+
+
+def client_pack_ui():
+    st.markdown("##### Client report (several roles in one PDF)")
+    st.caption("Add each role after setting it up, then download one report for the client: a summary page plus a "
+               "section per role. Kept only in this browser session; nothing is saved or shared.")
+    pack = st.session_state.setdefault("client_pack", [])
+    if st.button("Add this role to the client report", key="pack_add"):
+        entry = pack_entry()
+        pack[:] = [e for e in pack if e["key"] != entry["key"]] + [entry]
+        st.success(f"Added {role_label} ({where}). {len(pack)} role{'s' if len(pack) != 1 else ''} in the report.")
+    if not pack:
+        st.caption("No roles added yet.")
+        return
+    for i, e in enumerate(pack):
+        c1, c2 = st.columns([5, 1])
+        c1.markdown(f"{i + 1}. **{e['summary'][0]}** · {e['summary'][1]} · {e['summary'][2]} · {e['summary'][5]}")
+        if c2.button("Remove", key=f"pack_rm_{i}"):
+            pack.pop(i)
+            st.rerun()
+    p1_, p2_ = st.columns(2)
+    client = p1_.text_input("Prepared for (client name, optional)", key="pack_client")
+    contact_ = p2_.text_input("Contact line (optional)", key="pack_contact", placeholder="Name · email · phone")
+    o1, o2 = st.columns(2)
+    depth = o1.radio("Role pages", ["Executive", "Detailed"], horizontal=True, key="pack_depth")
+    links = o2.checkbox("Include interactive links", key="pack_links",
+                        help="Adds a link per role to the public briefing page (pay setup only).")
+    if HAS_PDF:
+        roles_ = [{"ctx": e["ctx_detailed"] if depth == "Detailed" else e["ctx"], "summary": e["summary"],
+                   "headline": e["headline"]} for e in pack]
+        pdf_ = report.build_client_report(roles_, prepared_for=client.strip(), contact=contact_.strip(),
+                                          report_date=today_pt(), include_links=links)
+        safe = "".join(ch if ch.isalnum() else "_" for ch in (client.strip() or "client"))[:40].strip("_")
+        st.download_button(f"Download client report ({len(pack)} role{'s' if len(pack) != 1 else ''}, PDF)", pdf_,
+                           file_name=f"compensation_assessment_{safe}.pdf", mime="application/pdf",
+                           type="primary", key="pack_pdf")
+    if st.button("Clear the client report", key="pack_clear"):
+        pack.clear()
+        st.rerun()
 
 
 def render_briefing():
@@ -1208,6 +1296,7 @@ with tabs[0]:
         st.caption("Use the copy icon at the top right of the box. The link reopens this view without the "
                    "requisition details.")
         export_buttons("ws")
+        client_pack_ui()
 
 # ===========================================================================
 # Requisition
