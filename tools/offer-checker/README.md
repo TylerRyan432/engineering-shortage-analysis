@@ -4,8 +4,12 @@
 
 **The question I get asked:** "Is our offer competitive?"
 
-Pick an engineering role, a metro and a base salary. The app estimates where that salary lands in the local pay distribution ("This offer is at the 31st percentile for civil engineers in Phoenix, AZ"), shows how far it is from the median, and ranks the metros where the same offer would be most and least competitive.
+Pick an engineering role (or a job title), a metro, and a salary or pay band. The app estimates where that salary lands in the local pay distribution ("This offer is at the 31st percentile for civil engineers in Phoenix, AZ"), shows how far it is from the median, and ranks the metros where the same offer would be most and least competitive.
 
+- **Job-title shortcuts:** common search titles (design/responsible engineer, test engineer, controls engineer, MEP engineer and others) pick the BLS occupations they usually fall under. BLS classifies jobs by duties, not titles, so many titles straddle two occupations.
+- **Two-role comparison:** puts the same offer against a second occupation side by side, e.g. an aerospace design engineer measured against both aerospace and mechanical engineers. The gap between the two shows which employers a client is really competing with.
+- **Pay bands:** enter a band (say \$105k–\$140k) instead of one number to see the percentile range it covers and the share of local workers the top of the band out-pays.
+- **Hiring industry (optional):** adjusts local pay by how much the industry pays the role nationally, relative to all industries, using 17 curated 4-digit NAICS industries (A/E firms, MEP contractors, utilities, aerospace, semiconductors, medical devices and others). BLS publishes industry pay nationally only, so the adjustment is an estimate.
 - **Experience level (optional):** compares the offer with the pay band a competitive offer typically targets at that level, and says how much it would take to reach it.
 - **Shareable links:** the page address updates with your inputs, so a specific check can be sent as a link.
 - **Small-sample flag:** warns when few people hold the role in a metro and BLS estimates are less precise.
@@ -16,6 +20,7 @@ Covers 12 roles across 388 metros plus national: civil, mechanical, electrical, 
 - **Data:** BLS Occupational Employment and Wage Statistics (OEWS), May 2025. BLS publishes annual pay at the 10th, 25th, 50th, 75th and 90th percentiles for each occupation and metro.
 - **Percentile estimate:** interpolated between those five points on a log scale. Offers outside the 10th–90th range are reported as "below the 10th" or "above the 90th," because BLS publishes nothing beyond them.
 - **Experience bands (rule of thumb, not BLS data):** entry 10th–25th, intermediate 25th–50th, senior 50th–75th, lead/principal 75th–90th percentile.
+- **Industry adjustment:** the local distribution is scaled by the industry's national median for the role divided by the all-industry national median (from BLS's national industry-specific estimates). This assumes the industry gap is similar in every metro. Industry cells with fewer than 200 workers are left out.
 - **Aging to today:** BLS figures are for May of the survey year. A slider scales them forward at an assumed annual wage growth rate (default 3.5%; set it to 0 to use published figures).
 
 ## Limits
@@ -38,8 +43,9 @@ streamlit run tools/offer-checker/app.py
 After a new BLS release, run `01-engineering-shortage/01_pull_oews.py`, then:
 ```
 python tools/offer-checker/prepare_data.py
+python tools/offer-checker/prepare_industry.py
 ```
-This rewrites `oews_engineering_pay.csv`, the small file the app reads.
+These rewrite `oews_engineering_pay.csv` and `oews_industry_pay.csv`, the small files the app reads. The industry script downloads BLS's national industry file (`oesmYYin4.zip`) once.
 
 ## Deployment
 Hosted free on Streamlit Community Cloud at https://engineering-offer-checker.streamlit.app. It redeploys automatically when `main` is pushed.

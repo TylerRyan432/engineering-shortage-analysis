@@ -63,3 +63,40 @@ def test_formatting():
     assert short("San Diego-Chula Vista-Carlsbad, CA") == "San Diego, CA"
     assert short("Philadelphia-Camden-Wilmington, PA-NJ-DE-MD") == "Philadelphia, PA"
     assert md_money(106_485) == "\\$106,485"
+
+
+# ---------- pay bands, titles, industry ----------
+from pay_math import TITLE_ROLES, band_coverage, industry_note  # noqa: E402
+
+
+def test_band_coverage_inside_range():
+    b = band_coverage(75_000, 120_000, ROW)
+    assert b["lo_pct"] == pytest.approx(25) and b["hi_pct"] == pytest.approx(75)
+    assert b["lo_label"] == "25th" and b["hi_label"] == "75th" and b["reach_txt"] == "about 75%"
+
+
+def test_band_coverage_swapped_and_outside():
+    b = band_coverage(200_000, 50_000, ROW)          # order doesn't matter
+    assert b["lo_label"] == "below 10th" and b["hi_label"] == "above 90th" and b["reach_txt"] == "over 90%"
+    assert band_coverage(40_000, 55_000, ROW)["reach_txt"] == "under 10%"
+
+
+def test_titles_map_to_known_occupations():
+    known = {"Aerospace engineers", "Mechanical engineers", "Mechanical drafters", "Engineers, all other",
+             "Industrial engineers", "Electrical engineers", "Electronics engineers", "Civil engineers",
+             "Civil engineering technologists & technicians", "Environmental engineers",
+             "Architectural & civil drafters", "Architectural & engineering managers"}
+    for a, b in TITLE_ROLES.values():
+        assert a in known and (b is None or b in known)
+
+
+def test_industry_note():
+    assert industry_note(1.12) == "pays 12% more than the all-industry median"
+    assert industry_note(0.92) == "pays 8% less than the all-industry median"
+    assert industry_note(1.01) == "pays about the same as the all-industry median"
+
+
+def test_band_span_wording():
+    assert band_coverage(50_000, 120_000, ROW)["span"] == "runs from below the 10th to the 75th percentile"
+    assert band_coverage(75_000, 95_000, ROW)["span"] == "runs from the 25th to the 50th percentile"
+    assert band_coverage(40_000, 55_000, ROW)["span"] == "sits entirely below the 10th percentile"

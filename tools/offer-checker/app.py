@@ -1,9 +1,10 @@
 """
 Engineering Offer Competitiveness Checker
 =========================================
-Where does a salary offer land in the local pay distribution for that engineering role?
+Where does a salary offer, or a pay band, land in the local pay distribution for an engineering role?
 
-Data: BLS Occupational Employment and Wage Statistics (OEWS), annual pay percentiles by metro.
+Data: BLS Occupational Employment and Wage Statistics (OEWS): annual pay percentiles by metro, plus
+national pay by industry (NAICS) for the optional industry adjustment.
 Run locally (from the repo root):   streamlit run tools/offer-checker/app.py
 """
 
@@ -16,13 +17,16 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from pay_math import (LEVEL_BANDS, PCT_COLS, level_verdict, md_money, money, ordinal,
-                      pay_at, percentile_of, short)
+from pay_math import (LEVEL_BANDS, PCT_COLS, TITLE_ROLES, band_coverage, industry_note, level_verdict,
+                      md_money, money, ordinal, pay_at, percentile_of, short)
 
-DATA = Path(__file__).parent / "oews_engineering_pay.csv"
+HERE = Path(__file__).parent
+DATA = HERE / "oews_engineering_pay.csv"
+IND_DATA = HERE / "oews_industry_pay.csv"
 ACCENT, GREY, BAND = "#1f6feb", "#8c959f", "#1f6feb"
 SMALL_SAMPLE = 300          # below this many workers, BLS estimates are noisier
 REPO = "https://github.com/TylerRyan432/engineering-shortage-analysis"
+NO_TITLE, NO_COMPARE, ALL_IND = "(choose a BLS role directly)", "(none)", "All industries"
 
 st.set_page_config(page_title="Engineering Offer Checker", page_icon="📐", layout="centered")
 
@@ -40,6 +44,11 @@ def load() -> pd.DataFrame:
     return pd.read_csv(DATA, dtype={"AREA": str})
 
 
+@st.cache_data
+def load_industry() -> pd.DataFrame | None:
+    return pd.read_csv(IND_DATA, dtype={"NAICS": str}) if IND_DATA.exists() else None
+
+
 def months_since_survey(year: int) -> int:
     """OEWS estimates are for May of the survey year."""
     t = date.today()
@@ -55,38 +64,80 @@ def param(name: str, default):
     return v if v not in (None, "") else default
 
 
+def int_param(name: str, default: int) -> int:
+    try:
+        return min(max(int(float(param(name, default))), 20_000), 600_000)
+    except ValueError:
+        return default
+
+
+def pick(label, options, default, **kw):
+    return st.selectbox(label, options, index=options.index(default) if default in options else 0, **kw)
+
+
+def rank_label(p, ph):
+    return ordinal(round(p)) if p is not None else ph.replace(" the ", " ").replace(" percentile", "")
+
+
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
 d = load()
+ind = load_industry()
 year = int(d["YEAR"].max())
+occupations = sorted(d["OCCUPATION"].unique())
 
 st.title("Engineering Offer Competitiveness Checker")
-st.caption(f"Where does a salary land in the local pay range? Based on BLS pay data for May {year}.")
+st.caption(f"Where does a salary or pay band land in the local pay range? Based on BLS pay data for May {year}.")
 
-occupations = sorted(d["OCCUPATION"].unique())
-occ_default = param("role", "Civil engineers")
-occ = st.selectbox("Role", occupations,
-                   index=occupations.index(occ_default) if occ_default in occupations else 0)
+titles = [NO_TITLE] + list(TITLE_ROLES)
+title = pick("Job title (optional shortcut)", titles, param("title", NO_TITLE),
+             help="Picks the BLS occupation(s) that usually cover this title. BLS classifies jobs by duties, "
+                  "not titles, so many titles straddle two occupations; the app compares both.")
+
+# When the title changes, its suggested roles win; otherwise keep what's in the URL (shared links).
+title_changed = st.session_state.get("_last_title", param("title", NO_TITLE)) != title
+st.session_state["_last_title"] = title
+t_primary, t_alt = TITLE_ROLES.get(title, (None, None))
+role_default = t_primary if (title_changed and t_primary) else param("role", t_primary or "Civil engineers")
+occ = pick("BLS role", occupations, role_default)
+
+compare_opts = [NO_COMPARE] + [o for o in occupations if o != occ]
+compare_default = (t_alt or NO_COMPARE) if title_changed and t_primary else param("role2", t_alt or NO_COMPARE)
+occ2 = pick("Compare with a second role (optional)", compare_opts, compare_default,
+            help="Useful when a job could be classed either way, e.g. an aerospace design engineer "
+                 "competing with both aerospace and mechanical employers.")
+occ2 = None if occ2 == NO_COMPARE else occ2
 
 areas = d[d["OCCUPATION"] == occ]
 metros = ["United States"] + sorted(m for m in areas["AREA_TITLE"].unique() if m != "United States")
-metro_default = param("metro", "United States")
-metro = st.selectbox("Metro area", metros,
-                     index=metros.index(metro_default) if metro_default in metros else 0,
-                     help="BLS metropolitan statistical areas. 'United States' = national figures.")
+metro = pick("Metro area", metros, param("metro", "United States"),
+             help="BLS metropolitan statistical areas. 'United States' = national figures.")
 
+industry = ALL_IND
+if ind is not None:
+    ind_opts = [ALL_IND] + sorted(ind.loc[ind["OCCUPATION"] == occ, "INDUSTRY"].unique())
+    industry = pick("Hiring industry (optional)", ind_opts, param("industry", ALL_IND),
+                    help="Adjusts local pay by how much this industry pays the role nationally, relative to all "
+                         "industries. BLS publishes industry pay nationally only, so this is an estimate.")
+
+modes = ["Single salary", "Pay band"]
+mode = st.radio("Compare", modes, index=1 if param("mode", "") == "band" else 0, horizontal=True)
 col_a, col_b = st.columns([3, 2])
-try:
-    salary_default = int(float(param("salary", 105_000)))
-except ValueError:
-    salary_default = 105_000
-offer = col_a.number_input("Base salary offered ($ per year)", min_value=20_000, max_value=600_000,
-                           value=min(max(salary_default, 20_000), 600_000), step=1_000)
+if mode == "Pay band":
+    lo_c, hi_c = col_a.columns(2)
+    band_lo = lo_c.number_input("Band minimum ($)", 20_000, 600_000, int_param("salary", 105_000), 1_000)
+    band_hi = hi_c.number_input("Band maximum ($)", 20_000, 600_000, int_param("salary_max", 140_000), 1_000)
+    band_lo, band_hi = min(band_lo, band_hi), max(band_lo, band_hi)
+    offer = band_hi
+else:
+    offer = col_a.number_input("Base salary offered ($ per year)", 20_000, 600_000,
+                               int_param("salary", 105_000), 1_000)
+    band_lo = band_hi = offer
+is_band = mode == "Pay band" and band_lo != band_hi
 levels = list(LEVEL_BANDS)
-level_default = param("level", levels[0])
 level = col_b.selectbox("Experience level", levels,
-                        index=levels.index(level_default) if level_default in levels else 0,
+                        index=levels.index(param("level", levels[0])) if param("level", levels[0]) in levels else 0,
                         help="Optional. BLS pools all experience levels; this compares the offer with the "
                              "percentile band a competitive offer typically targets at each level.")
 
@@ -95,49 +146,142 @@ with st.expander("Adjust BLS data to today"):
     growth = st.slider("Assumed annual wage growth since the survey (%)", 0.0, 6.0, 3.5, 0.5,
                        help="BLS pay data are for May of the survey year. This ages them forward to today. "
                             "Set to 0 to use the published figures as-is.")
-    factor = (1 + growth / 100) ** (months / 12)
-    st.caption(f"{months} months since May {year}: BLS figures scaled by {factor:.3f}.")
+    age = (1 + growth / 100) ** (months / 12)
+    st.caption(f"{months} months since May {year}: BLS figures scaled by {age:.3f}.")
 
 try:  # keep the URL in sync so the page can be shared
-    st.query_params.update({"role": occ, "metro": metro, "salary": str(int(offer)), "level": level})
+    qp = {"role": occ, "metro": metro, "salary": str(int(band_lo)), "level": level}
+    if title != NO_TITLE:
+        qp["title"] = title
+    if occ2:
+        qp["role2"] = occ2
+    if industry != ALL_IND:
+        qp["industry"] = industry
+    if mode == "Pay band":
+        qp.update({"mode": "band", "salary_max": str(int(band_hi))})
+    st.query_params.clear()
+    st.query_params.update(qp)
 except Exception:
     pass
 
-# ---------------------------------------------------------------------------
-# Result
-# ---------------------------------------------------------------------------
-row = areas[areas["AREA_TITLE"] == metro].iloc[0]
-pct, phrase = percentile_of(offer, row, factor)
+
+def premium_for(role: str) -> float | None:
+    if ind is None or industry == ALL_IND:
+        return None
+    r = ind[(ind["OCCUPATION"] == role) & (ind["INDUSTRY"] == industry)]
+    return float(r["PREMIUM"].iloc[0]) if len(r) else None
+
+
+def area_row(role: str) -> pd.Series | None:
+    r = d[(d["OCCUPATION"] == role) & (d["AREA_TITLE"] == metro)]
+    return r.iloc[0] if len(r) else None
+
+
 place = "nationally" if metro == "United States" else f"in {short(metro)}"
-st.subheader(f"This offer is {phrase} for {occ.lower()} {place}.")
+prem = premium_for(occ)
+factor = age * (prem or 1.0)
+row = area_row(occ)
+pay_txt = f"{md_money(band_lo)}–{md_money(band_hi)}" if is_band else md_money(offer)
+
+# ---------------------------------------------------------------------------
+# Side-by-side comparison (when a second role is chosen)
+# ---------------------------------------------------------------------------
+if occ2:
+    st.markdown(f"#### {'This band' if is_band else 'This offer'} against both roles {place}")
+    recs = []
+    for role in (occ, occ2):
+        r, p = area_row(role), premium_for(role)
+        if r is None:
+            recs.append({"Role": role, "Local median": "no BLS data here", "Position": "–",
+                         "Industry adj.": "–", "Workers": "–"})
+            continue
+        f = age * (p or 1.0)
+        b = band_coverage(band_lo, band_hi, r, f)
+        recs.append({
+            "Role": role,
+            "Local median": money(pay_at(50, r, f)),
+            "Position": f"{b['lo_label']} – {b['hi_label']}" if is_band else b["hi_label"],
+            "Industry adj.": ("n/a" if industry == ALL_IND else
+                              f"{(p - 1) * 100:+.0f}%" if p else "no BLS data"),
+            "Workers": f"{r['TOT_EMP']:,.0f}" if pd.notna(r["TOT_EMP"]) else "n/a",
+        })
+    table = pd.DataFrame(recs)
+    if industry == ALL_IND:
+        table = table.drop(columns="Industry adj.")
+    show(st.dataframe, table, hide_index=True)
+    meds = [pay_at(50, area_row(r), age * (premium_for(r) or 1.0)) for r in (occ, occ2) if area_row(r) is not None]
+    if len(meds) == 2 and min(meds) > 0:
+        gap = (meds[0] / meds[1] - 1) * 100
+        st.caption(f"The local median for {occ.lower()} is {abs(gap):.0f}% {'above' if gap >= 0 else 'below'} "
+                   f"{occ2.lower()}. If a job could be classed either way, the gap shows what's at stake in "
+                   f"which employers you're competing with. Details below are for {occ.lower()}.")
+    st.divider()
+
+# ---------------------------------------------------------------------------
+# Result for the primary role
+# ---------------------------------------------------------------------------
+if row is None:
+    st.error(f"BLS publishes no pay data for {occ.lower()} {place}.")
+    st.stop()
+
+ind_label = "" if prem is None else f" at {industry.split(' (')[0].lower()} employers"
+cov = band_coverage(band_lo, band_hi, row, factor)
+if is_band:
+    st.subheader(f"This band ({pay_txt}) {cov['span']} for {occ.lower()}{ind_label} {place}.")
+else:
+    pct, phrase = percentile_of(offer, row, factor)
+    st.subheader(f"This offer is {phrase} for {occ.lower()}{ind_label} {place}.")
+
+if industry != ALL_IND:
+    if prem is None:
+        st.caption(f"BLS has no national pay figure for {occ.lower()} in this industry, so no industry "
+                   "adjustment is applied.")
+    else:
+        st.info(f"**Industry adjustment:** nationally, {industry.split(' (')[0].lower()} "
+                f"{industry_note(prem)} for {occ.lower()}. Local figures below are scaled by {prem:.2f}, "
+                "an estimate, because BLS doesn't publish industry pay by metro.")
 
 median = pay_at(50, row, factor)
 c1, c2, c3 = st.columns(3)
-c1.metric("Estimated percentile", ordinal(round(pct)) if pct is not None
-          else phrase.replace(" the ", " ").replace(" percentile", "").capitalize())
+if is_band:
+    c1.metric("Band covers", f"{cov['lo_label']}–{cov['hi_label']}")
+    c1.caption(f"Top of band out-pays {cov['reach_txt']} of local workers in this role")
+else:
+    c1.metric("Estimated percentile", cov["hi_label"].capitalize())
 c2.metric("National median" if metro == "United States" else "Local median", money(median))
-c2.caption(f"Offer is {abs(offer / median - 1) * 100:.1f}% {'above' if offer >= median else 'below'} the median")
+top = band_hi
+c2.caption(f"{'Band top' if is_band else 'Offer'} is {abs(top / median - 1) * 100:.1f}% "
+           f"{'above' if top >= median else 'below'} the median")
 emp = row["TOT_EMP"]
 c3.metric("Employed nationally" if metro == "United States" else "Employed in this metro",
           f"{emp:,.0f}" if pd.notna(emp) else "n/a")
 
-band = LEVEL_BANDS[level]
-verdict = level_verdict(pct, phrase, band)
-if band:
-    lo_pay, hi_pay = pay_at(band[0], row, factor), pay_at(band[1], row, factor)
-    rng = f"{md_money(lo_pay)}–{md_money(hi_pay)} ({ordinal(band[0])}–{ordinal(band[1])} percentile)"
-    if verdict == "below":
-        st.warning(f"**Below the typical range for this level:** {rng}. "
-                   f"Raising the offer to {md_money(lo_pay)} (+{md_money(lo_pay - offer)}) reaches the bottom of it.")
-    elif verdict == "within":
-        st.success(f"**Within the typical range for this level:** {rng}.")
+level_band = LEVEL_BANDS[level]
+if level_band:
+    lo_pay, hi_pay = pay_at(level_band[0], row, factor), pay_at(level_band[1], row, factor)
+    rng = f"{md_money(lo_pay)}–{md_money(hi_pay)} ({ordinal(level_band[0])}–{ordinal(level_band[1])} percentile)"
+    p_hi, ph_hi = percentile_of(band_hi, row, factor)
+    p_lo, ph_lo = percentile_of(band_lo, row, factor)
+    v_hi, v_lo = level_verdict(p_hi, ph_hi, level_band), level_verdict(p_lo, ph_lo, level_band)
+    if v_hi == "below":
+        what = "The top of the band is" if is_band else "This offer is"
+        st.warning(f"**{what} below the typical range for this level:** {rng}. Reaching {md_money(lo_pay)} "
+                   f"(+{md_money(lo_pay - band_hi)}) gets to the bottom of it.")
+    elif v_lo == "above":
+        st.info(f"**{'The whole band is' if is_band else 'This offer is'} above the typical range for this level:** {rng}.")
+    elif is_band and v_lo == "below":
+        st.success(f"**The upper part of the band reaches the typical range for this level:** {rng}. "
+                   "Offers near the bottom of the band would be light for this level.")
     else:
-        st.info(f"**Above the typical range for this level:** {rng}.")
-elif pct is not None and pct < 50:
+        st.success(f"**Within the typical range for this level:** {rng}.")
+elif not is_band and cov["hi_pct"] is not None and cov["hi_pct"] < 50:
     st.info(f"To reach the median: **{md_money(median)}** (+{md_money(median - offer)}). "
             f"75th percentile: **{md_money(pay_at(75, row, factor))}**.")
-elif pct is not None and pct < 75:
+elif not is_band and cov["hi_pct"] is not None and cov["hi_pct"] < 75:
     st.info(f"Above the median. The 75th percentile is **{md_money(pay_at(75, row, factor))}**.")
+elif is_band and cov["hi_pct"] is not None and cov["hi_pct"] < 50:
+    st.info(f"Even the top of the band is below the median (**{md_money(median)}**). Most experienced "
+            "candidates in this role already earn more than the band allows.")
 
 if pd.notna(emp) and emp < SMALL_SAMPLE:
     st.caption(f"⚠️ Only about {emp:,.0f} people work in this role here, so BLS's pay estimates are less precise.")
@@ -145,36 +289,46 @@ if pd.notna(emp) and emp < SMALL_SAMPLE:
 # ---------- Pay range chart ----------
 pts = pd.DataFrame([{"Percentile": "Median" if p == 50 else f"{ordinal(p)}", "Pay": row[c] * factor}
                     for c, p in PCT_COLS.items() if pd.notna(row[c])])
-lo, hi = min(pts["Pay"].min(), offer) * 0.92, max(pts["Pay"].max(), offer) * 1.05
-x = alt.X("Pay:Q", title="Annual pay ($)", scale=alt.Scale(domain=[lo, hi], zero=False, nice=False),
+lo, hi = min(pts["Pay"].min(), band_lo) * 0.92, max(pts["Pay"].max(), band_hi) * 1.05
+sc = alt.Scale(domain=[lo, hi], zero=False, nice=False)
+x = alt.X("Pay:Q", title="Annual pay ($)", scale=sc,
           axis=alt.Axis(format="$,.0f", tickCount=6))
 layers = []
-if band:
-    band_df = pd.DataFrame({"Pay": [lo_pay], "Pay2": [hi_pay]})
-    layers.append(alt.Chart(band_df).mark_rule(color=BAND, opacity=0.18, strokeWidth=26).encode(x=x, x2="Pay2:Q"))
+if level_band:
+    layers.append(alt.Chart(pd.DataFrame({"Pay": [lo_pay], "Pay2": [hi_pay]}))
+                  .mark_rule(color=BAND, opacity=0.18, strokeWidth=26).encode(x=x, x2="Pay2:Q"))
 line = pd.DataFrame({"Pay": [pts["Pay"].min()], "Pay2": [pts["Pay"].max()]})
 layers.append(alt.Chart(line).mark_rule(color=GREY, strokeWidth=6, opacity=0.35).encode(x=x, x2="Pay2:Q"))
 layers.append(alt.Chart(pts).mark_tick(color=GREY, thickness=2, size=26)
               .encode(x=x, tooltip=["Percentile", alt.Tooltip("Pay:Q", format="$,.0f")]))
 layers.append(alt.Chart(pts).mark_text(dy=-24, color=GREY, fontSize=11).encode(x=x, text="Percentile"))
-offer_df = pd.DataFrame({"Pay": [offer], "label": [f"Offer {money(offer)}"]})
-layers.append(alt.Chart(offer_df).mark_point(color=ACCENT, size=260, filled=True, shape="diamond").encode(x=x))
-layers.append(alt.Chart(offer_df).mark_text(dy=24, color=ACCENT, fontSize=12, fontWeight="bold")
-              .encode(x=x, text="label"))
+if is_band:
+    bdf = pd.DataFrame({"Pay": [band_lo], "Pay2": [band_hi], "label": [f"Band {money(band_lo)}–{money(band_hi)}"],
+                        "mid": [(band_lo + band_hi) / 2]})
+    layers.append(alt.Chart(bdf).mark_rule(color=ACCENT, strokeWidth=8).encode(x=x, x2="Pay2:Q"))
+    layers.append(alt.Chart(bdf).mark_text(dy=24, color=ACCENT, fontSize=12, fontWeight="bold")
+                  .encode(x=alt.X("mid:Q", scale=sc), text="label"))
+else:
+    odf = pd.DataFrame({"Pay": [offer], "label": [f"Offer {money(offer)}"]})
+    layers.append(alt.Chart(odf).mark_point(color=ACCENT, size=260, filled=True, shape="diamond").encode(x=x))
+    layers.append(alt.Chart(odf).mark_text(dy=24, color=ACCENT, fontSize=12, fontWeight="bold")
+                  .encode(x=x, text="label"))
 chart = alt.layer(*layers).properties(height=150, padding={"top": 28, "left": 10, "right": 20, "bottom": 5})
 show(st.altair_chart, chart)
-if band:
+if level_band:
     st.caption("Shaded: the typical range for the selected experience level.")
 
 # ---------- Same offer, other markets ----------
-st.markdown("#### Same offer, other metros")
-st.caption("Where this salary would rank among local pay for the same role (metros with 500+ workers in the role).")
+st.markdown("#### Same pay, other metros")
+st.caption(f"Where {'this band' if is_band else 'this salary'} would rank among local pay for the same role "
+           "(metros with 500+ workers in the role)" + (", with the same industry adjustment." if prem else "."))
 rows = []
 for _, r in areas[(areas["AREA_TITLE"] != "United States") & (areas["TOT_EMP"] >= 500)].iterrows():
-    p, lab = percentile_of(offer, r, factor)
-    key = p if p is not None else (-1 if lab.startswith("below") else 101)
+    b = band_coverage(band_lo, band_hi, r, factor)
+    key = b["hi_pct"] if b["hi_pct"] is not None else (-1 if b["hi_label"].startswith("below") else 101)
     rows.append({"Metro": short(r["AREA_TITLE"]),
-                 "Offer ranks": ordinal(round(p)) if p is not None else lab.replace(" the ", " ").replace(" percentile", ""),
+                 ("Band covers" if is_band else "Offer ranks"):
+                     f"{b['lo_label']}–{b['hi_label']}" if is_band else b["hi_label"],
                  "Local median": money(r["A_MEDIAN"] * factor), "_k": key})
 if rows:
     comp = pd.DataFrame(rows).sort_values("_k", ascending=False).drop(columns="_k")
@@ -186,6 +340,22 @@ if rows:
 else:
     st.caption("No metros with 500+ workers in this role.")
 
+# ---------- Industry view ----------
+if ind is not None:
+    with st.expander(f"Which industries pay {occ.lower()} the most (national)"):
+        iv = ind[ind["OCCUPATION"] == occ].sort_values("PREMIUM", ascending=False)
+        if iv.empty:
+            st.caption("No industry figures for this role.")
+        else:
+            show(st.dataframe, pd.DataFrame({
+                "Industry": iv["INDUSTRY"],
+                "vs all industries": [f"{(p - 1) * 100:+.0f}%" for p in iv["PREMIUM"]],
+                "National median": [money(m * age) for m in iv["A_MEDIAN"]],
+                "Workers": [f"{e:,.0f}" for e in iv["TOT_EMP"]],
+            }), hide_index=True)
+            st.caption("Curated list of industries that hire engineers. Industries with fewer than 200 workers "
+                       "in the role are left out.")
+
 st.caption("🔗 The page address updates with your inputs, so you can copy it to share this exact check.")
 
 # ---------- Method ----------
@@ -193,14 +363,21 @@ with st.expander("How this is calculated"):
     st.markdown(f"""
 - **Data:** BLS Occupational Employment and Wage Statistics (OEWS), May {year}. BLS publishes annual pay at the
   10th, 25th, 50th, 75th and 90th percentiles for each occupation and metro.
-- **Percentile estimate:** interpolated between those five points on a log scale. Offers below the 10th or above
-  the 90th percentile are reported as such, because BLS publishes nothing beyond them.
+- **Percentile estimate:** interpolated between those five points on a log scale. Pay below the 10th or above
+  the 90th percentile is reported as such, because BLS publishes nothing beyond them.
+- **Pay bands:** both ends are placed on the same distribution. "Out-pays X% of local workers" is the percentile
+  of the top of the band.
+- **Job-title shortcuts:** BLS classifies jobs by duties, not titles. The shortcuts pick the occupations a title
+  usually falls under; check the duties if a role is unusual.
+- **Industry adjustment:** BLS publishes pay by industry (4-digit NAICS) nationally only. The app scales the local
+  distribution by the industry's national median for the role divided by the all-industry median. That assumes
+  the industry gap is similar everywhere, so treat it as an estimate.
 - **Experience levels:** OEWS pools all experience levels. The level bands (entry 10th–25th, intermediate
   25th–50th, senior 50th–75th, lead 75th–90th) are a rule of thumb, not BLS data.
 - **Aging:** figures are scaled to today at the growth rate you choose (default 3.5% a year).
 - **Base pay only:** OEWS covers wages and salaries, excluding bonuses, benefits and equity.
-- **Not advice:** a quick market check, not a compensation study. Licensure (PE), clearances, specialty
-  and industry can move pay well outside these ranges.
+- **Not advice:** a quick market check, not a compensation study. Licensure (PE), clearances and niche
+  specialties can move pay well outside these ranges.
 
 Code, data and tests: [{REPO.split('github.com/')[1]}]({REPO}/tree/main/tools/offer-checker)
 """)

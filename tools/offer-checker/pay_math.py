@@ -88,3 +88,68 @@ def money(x: float) -> str:
 def md_money(x: float) -> str:
     """Dollar amount for Streamlit markdown: escape $ so it isn't read as a math formula."""
     return money(x).replace("$", "\\$")
+
+
+# ---------------------------------------------------------------------------
+# Job-title shortcuts: common search titles -> (primary BLS occupation, alternate to compare).
+# BLS classifies by duties, not titles, so many titles straddle two occupations.
+# ---------------------------------------------------------------------------
+TITLE_ROLES = {
+    "Design / responsible engineer (aerospace & defense)": ("Aerospace engineers", "Mechanical engineers"),
+    "Mechanical design engineer": ("Mechanical engineers", "Mechanical drafters"),
+    "Test engineer": ("Mechanical engineers", "Engineers, all other"),
+    "Manufacturing / process engineer": ("Industrial engineers", "Mechanical engineers"),
+    "Quality engineer": ("Industrial engineers", "Mechanical engineers"),
+    "Controls / automation engineer": ("Electrical engineers", "Electronics engineers"),
+    "Power / electrical engineer": ("Electrical engineers", "Electronics engineers"),
+    "Electronics / hardware engineer": ("Electronics engineers", "Electrical engineers"),
+    "MEP / HVAC engineer": ("Mechanical engineers", "Electrical engineers"),
+    "Civil / site engineer": ("Civil engineers", "Civil engineering technologists & technicians"),
+    "Structural engineer": ("Civil engineers", None),
+    "Water resources / environmental engineer": ("Civil engineers", "Environmental engineers"),
+    "CAD designer / drafter": ("Mechanical drafters", "Architectural & civil drafters"),
+    "Engineering manager": ("Architectural & engineering managers", None),
+}
+
+
+def band_coverage(lo: float, hi: float, row: pd.Series, factor: float = 1.0) -> dict:
+    """Where both ends of a pay band land, plus a one-line summary.
+
+    'reach' is the share of local workers in the role paid at or below the top of the band,
+    a rough measure of how much of the market the band can attract.
+    """
+    lo, hi = min(lo, hi), max(lo, hi)
+    p_lo, ph_lo = percentile_of(lo, row, factor)
+    p_hi, ph_hi = percentile_of(hi, row, factor)
+
+    def label(p, ph):
+        return ordinal(round(p)) if p is not None else ph.replace(" the ", " ").replace(" percentile", "")
+
+    reach = p_hi if p_hi is not None else (None if ph_hi.startswith("below") else 90)
+    if ph_hi.startswith("below"):
+        reach_txt = "under 10%"
+    elif ph_hi.startswith("above"):
+        reach_txt = "over 90%"
+    elif reach is not None:
+        reach_txt = f"about {round(reach)}%"
+    else:
+        reach_txt = "n/a"
+    def bare(ph):  # 'at the 17th percentile' -> 'the 17th'
+        return ph.replace("at the ", "the ").replace(" percentile", "")
+
+    if ph_lo.startswith("below") and ph_hi.startswith("below"):
+        span = "sits entirely below the 10th percentile"
+    elif ph_lo.startswith("above") and ph_hi.startswith("above"):
+        span = "sits entirely above the 90th percentile"
+    else:
+        span = f"runs from {bare(ph_lo)} to {bare(ph_hi)} percentile"
+    return {"span": span, "lo_pct": p_lo, "hi_pct": p_hi, "lo_label": label(p_lo, ph_lo), "hi_label": label(p_hi, ph_hi),
+            "reach": reach, "reach_txt": reach_txt}
+
+
+def industry_note(premium: float) -> str:
+    """'pays 12% more than' / 'pays about the same as' / 'pays 8% less than'."""
+    diff = (premium - 1) * 100
+    if abs(diff) < 2:
+        return "pays about the same as the all-industry median"
+    return f"pays {abs(diff):.0f}% {'more' if diff > 0 else 'less'} than the all-industry median"
