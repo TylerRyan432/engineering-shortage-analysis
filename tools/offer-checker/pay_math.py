@@ -207,11 +207,16 @@ def search_difficulty(pool: float | None, top_pct: float | None, top_phrase: str
     return {"score": score, "label": label, "reasons": reasons}
 
 
+def _soft(text: str) -> str:
+    """Lower-case the first letter unless the word is an abbreviation (U.S., PE)."""
+    return text if len(text) > 1 and (text[1].isupper() or text[1] == ".") else text[0].lower() + text[1:]
+
+
 def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool, cov: dict,
               median: float, ind_label: str = "", second: dict | None = None,
               to_median: float | None = None, difficulty: dict | None = None,
               year: int = 0, link: str = "", competitors: dict | None = None,
-              published_median: float | None = None) -> str:
+              published_median: float | None = None, flags: list | None = None) -> str:
     """Plain-text summary to paste into a client email. Amounts are plain $ (not markdown)."""
     head = f"Market check: {title}, {place}" if title else f"Market check: {role}, {place}"
     where = "nationally" if place == "United States" else "locally"
@@ -237,6 +242,9 @@ def comp_note(*, title: str, role: str, place: str, pay_txt: str, is_band: bool,
             share = f"; {above} of filings commit more than {money(c['top'])}"
         lines.append(f"- Recent H-1B wage filings for this role {c['scope']} ({c['period']}) include "
                      f"{', '.join(c['names'])}{share}.")
+    if flags:
+        lines.append("- Requirements likely to slow the search: "
+                     + "; ".join(f"{_soft(issue)} ({lvl.lower()})" for lvl, issue, _ in flags) + ".")
     if difficulty:
         why = "; ".join(r[2] for r in difficulty["reasons"] if r[0] > 0) or "no major flags"
         lines.append(f"- Search difficulty: {difficulty['label']} ({why}).")
@@ -263,3 +271,89 @@ def competitor_view(employers: pd.DataFrame, dist: pd.Series | None, top_pay: fl
         share = (100 - p) if p is not None else (95.0 if phrase.startswith("below") else 5.0)
     return {"names": names, "filings": int(emp["FILINGS"].sum()), "employers": len(emp),
             "share_above": share}
+
+
+# ---------------------------------------------------------------------------
+# Calculators
+# ---------------------------------------------------------------------------
+def switching_target(current: float, premium_pct: float) -> float:
+    """Offer needed to move someone earning `current`, at an assumed raise of `premium_pct`."""
+    return current * (1 + premium_pct / 100)
+
+
+def annualize(hourly: float, hours_per_week: float = 40, weeks: float = 52) -> float:
+    """Straight-time annual equivalent of an hourly rate (no overtime, benefits or bonuses)."""
+    return hourly * hours_per_week * weeks
+
+
+def hourly_equivalent(annual: float, hours_per_week: float = 40, weeks: float = 52) -> float:
+    return annual / (hours_per_week * weeks)
+
+
+# ---------------------------------------------------------------------------
+# Requisition check: transparent rules, no score. Each flag is (level, issue, suggestion).
+# ---------------------------------------------------------------------------
+LEVEL_ORDER = {"Restrictive": 0, "Concern": 1, "Watch": 2}
+
+
+def requisition_flags(*, top_pct: float | None, top_phrase: str, pool: float | None, years: int,
+                      on_site: str, relocation: bool, clearance: str, citizenship: bool,
+                      license_req: str, must_haves: int) -> list[tuple[str, str, str]]:
+    f = []
+    low_pay = top_phrase.startswith("below") or (top_pct is not None and top_pct < 25)
+    below_median = low_pay or (top_pct is not None and top_pct < 50)
+    small_pool = pool is not None and not pd.isna(pool) and pool < 1_000
+
+    if low_pay:
+        f.append(("Restrictive", "Pay tops out in the bottom quarter of local pay",
+                  "Raise the ceiling, or target earlier-career candidates and adjust the requirements to match"))
+    elif below_median:
+        f.append(("Concern", "Pay tops out below the local median",
+                  "Expect to win mainly less experienced candidates, or candidates motivated by something other than pay"))
+    if years >= 8 and below_median:
+        f.append(("Concern", f"Asks for {years}+ years of experience at below-median pay",
+                  "Experienced engineers usually already earn above the median; lower the years or raise the band"))
+    if on_site == "On-site only" and small_pool and not relocation:
+        f.append(("Restrictive", "On-site only, no relocation, and a small local talent pool",
+                  "Offer relocation help or hybrid days so candidates outside commuting range become viable"))
+    elif on_site == "On-site only" and not relocation:
+        f.append(("Watch", "On-site only with no relocation help limits you to commuting distance",
+                  "Consider relocation assistance for a hard-to-fill role"))
+    elif small_pool and not relocation:
+        f.append(("Concern", "Small local talent pool and no relocation help",
+                  "Budget for relocation or widen the search radius"))
+    if clearance == "Active clearance required":
+        f.append(("Restrictive", "Requires an active security clearance",
+                  "Accept candidates who can obtain one, if the program schedule allows the wait"))
+    elif clearance == "Must be able to obtain":
+        f.append(("Watch", "Candidates must be able to obtain a clearance", "Screen early for eligibility"))
+    if citizenship:
+        f.append(("Watch", "U.S. citizenship or ITAR restrictions",
+                  "Excludes visa holders; H-1B filing data is a weaker benchmark for this role"))
+    if license_req == "Required":
+        f.append(("Concern", "Professional license (such as a PE) required",
+                  "Make it preferred, or accept candidates on track to licensure (EIT/FE passed)"))
+    if must_haves >= 5:
+        f.append(("Restrictive", f"{must_haves} must-have skills or tools",
+                  "Separate true must-haves (two or three) from trainable nice-to-haves"))
+    elif must_haves >= 3:
+        f.append(("Watch", f"{must_haves} must-have skills or tools", "Confirm each one is truly required on day one"))
+    return sorted(f, key=lambda x: LEVEL_ORDER[x[0]])
+
+
+# ---------------------------------------------------------------------------
+# Sourcing markets: pay competitiveness x talent availability, by metro
+# ---------------------------------------------------------------------------
+def sourcing_strategy(pct: float | None, phrase: str, lq: float | None, workers: float | None) -> str:
+    """Primary / Secondary / Relocation pitch / Low priority, from where the pay ranks there and how
+    much talent the metro has (concentration, or sheer size)."""
+    pay_ok = phrase.startswith("above") or (pct is not None and pct >= 50)
+    deep = (workers is not None and workers >= 5_000) or (
+        lq is not None and not pd.isna(lq) and lq >= 1.2 and workers is not None and workers >= 500)
+    if pay_ok and deep:
+        return "Primary"
+    if pay_ok:
+        return "Secondary"
+    if deep:
+        return "Needs a strong pitch"
+    return "Low priority"

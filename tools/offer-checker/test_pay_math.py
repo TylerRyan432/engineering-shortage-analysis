@@ -148,3 +148,42 @@ def test_competitor_view_and_note():
                      is_band=False, cov=band_coverage(95_000, 95_000, ROW), median=95_000, competitors=v)
     assert "include B Co ($130,000 median), C Co ($120,000 median), A Co ($100,000 median); " \
            "about 50% of filings commit more than $95,000." in note
+
+
+# ---------- calculators, requisition check, sourcing ----------
+from pay_math import annualize, hourly_equivalent, requisition_flags, sourcing_strategy, switching_target  # noqa: E402
+
+
+def test_calculators():
+    assert switching_target(125_000, 10) == pytest.approx(137_500)
+    assert annualize(60, 40, 52) == 124_800 and annualize(60, 40, 48) == 115_200
+    assert hourly_equivalent(124_800) == pytest.approx(60)
+
+
+def base_req(**kw):
+    args = dict(top_pct=60, top_phrase="at the 60th percentile", pool=5_000, years=3, on_site="Hybrid",
+                relocation=True, clearance="None", citizenship=False, license_req="Not required", must_haves=1)
+    args.update(kw)
+    return requisition_flags(**args)
+
+
+def test_requisition_clean_case_has_no_flags():
+    assert base_req() == []
+
+
+def test_requisition_flags_and_order():
+    f = base_req(top_pct=20, top_phrase="at the 20th percentile", years=10, on_site="On-site only",
+                 relocation=False, pool=600, clearance="Active clearance required", must_haves=6)
+    levels = [x[0] for x in f]
+    assert levels == sorted(levels, key=lambda l: {"Restrictive": 0, "Concern": 1, "Watch": 2}[l])
+    issues = " | ".join(x[1] for x in f)
+    assert "bottom quarter" in issues and "10+ years" in issues and "small local talent pool" in issues
+    assert "active security clearance" in issues and "6 must-have" in issues
+
+
+def test_sourcing_strategy():
+    assert sourcing_strategy(60, "", 1.5, 800) == "Primary"
+    assert sourcing_strategy(60, "", 0.8, 800) == "Secondary"
+    assert sourcing_strategy(30, "", 2.0, 3_000) == "Needs a strong pitch"
+    assert sourcing_strategy(30, "", 0.5, 600) == "Low priority"
+    assert sourcing_strategy(None, "above the 90th percentile", None, 6_000) == "Primary"

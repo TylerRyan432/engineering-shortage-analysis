@@ -3,7 +3,8 @@ Builds the small dataset the Offer Competitiveness Checker reads.
 
 Pulls the latest BLS OEWS metro and national files already downloaded by
 01-engineering-shortage/01_pull_oews.py (data/raw/oesmYYma.zip, oesmYYnat.zip) and keeps
-annual pay percentiles (10th, 25th, 50th, 75th, 90th) for engineering occupations.
+annual pay percentiles (10th, 25th, 50th, 75th, 90th) for engineering occupations, plus each
+metro's location quotient (how concentrated the occupation is there relative to the U.S.).
 
 Run from the repo root:   python tools/offer-checker/prepare_data.py
 Writes:                   tools/offer-checker/oews_engineering_pay.csv  (commit this file)
@@ -60,8 +61,10 @@ def tidy(df: pd.DataFrame, year: int) -> pd.DataFrame:
     df = df[df["OCC_CODE"].isin(OCCUPATIONS)].copy()
     if "AREA" not in df:
         df["AREA"], df["AREA_TITLE"] = "99", "United States"
-    keep = df[["AREA", "AREA_TITLE", "OCC_CODE", "TOT_EMP", *PCTS]].copy()
-    for c in ["TOT_EMP", *PCTS]:
+    if "LOC_QUOTIENT" not in df:          # national file has no location quotient
+        df["LOC_QUOTIENT"] = None
+    keep = df[["AREA", "AREA_TITLE", "OCC_CODE", "TOT_EMP", "LOC_QUOTIENT", *PCTS]].copy()
+    for c in ["TOT_EMP", "LOC_QUOTIENT", *PCTS]:
         # '*' / '**' = not released, '#' = top-coded (above BLS's reporting cap) -> blank
         keep[c] = pd.to_numeric(keep[c].astype(str).str.replace(",", ""), errors="coerce")
     keep["OCCUPATION"] = keep["OCC_CODE"].map(OCCUPATIONS)

@@ -26,7 +26,8 @@ import pay_math
 importlib.reload(pay_math)  # the hosted app can keep an old copy in memory after an update
 
 from pay_math import (LEVEL_BANDS, PCT_COLS, TITLE_ROLES, band_coverage, comp_note, competitor_view, industry_note,
-                      level_verdict, md_money, money, ordinal, pay_at, percentile_of, search_difficulty, short)
+                      level_verdict, md_money, money, ordinal, pay_at, percentile_of, search_difficulty, short,
+                      annualize, hourly_equivalent, requisition_flags, sourcing_strategy, switching_target)
 
 HERE = Path(__file__).parent
 DATA = HERE / "oews_engineering_pay.csv"
@@ -382,6 +383,39 @@ show(st.altair_chart, chart)
 if level_band:
     st.caption("Shaded: the assumed range for the selected seniority (rule of thumb, not BLS data).")
 
+# ---------- Requisition check ----------
+req_flags = None
+with st.expander("Check the requisition (optional): what will constrain this search?"):
+    r1, r2 = st.columns(2)
+    years_req = r1.number_input("Years of experience required", 0, 40, 0, 1)
+    on_site = r2.selectbox("Work arrangement", ["Hybrid", "On-site only", "Remote"])
+    r3, r4 = st.columns(2)
+    clearance = r3.selectbox("Security clearance", ["None", "Must be able to obtain", "Active clearance required"])
+    license_req = r4.selectbox("Professional license (e.g. PE)", ["Not required", "Preferred", "Required"])
+    r5, r6 = st.columns(2)
+    relocation = r5.checkbox("Relocation assistance offered")
+    citizenship = r6.checkbox("U.S. citizenship / ITAR required")
+    must_txt = st.text_area("Must-have skills or tools, one per line", height=90,
+                            placeholder="PTC Creo\nGD&T\nComposite pressure vessels")
+    must_haves = len([ln for ln in must_txt.splitlines() if ln.strip()])
+    touched = (years_req > 0 or on_site != "Hybrid" or relocation or citizenship or clearance != "None"
+               or license_req != "Not required" or must_haves > 0)
+    if touched:
+        p_req, ph_req = percentile_of(band_hi, row, factor)
+        req_flags = requisition_flags(top_pct=p_req, top_phrase=ph_req, pool=emp, years=years_req,
+                                      on_site=on_site, relocation=relocation, clearance=clearance,
+                                      citizenship=citizenship, license_req=license_req, must_haves=must_haves)
+        if not req_flags:
+            st.success("Nothing in these requirements stands out as a major constraint.")
+        icons = {"Restrictive": "🔴", "Concern": "🟠", "Watch": "🟡"}
+        for lvl, issue, tip in req_flags:
+            st.markdown(f"{icons[lvl]} **{lvl}: {issue}.** {tip}.")
+        st.caption("Rule-based flags from what you entered plus the pay data above (**rule of thumb**, not a "
+                   "score). They point to what to discuss with the client, not what will happen.")
+    else:
+        st.caption("Enter what the job requires to see which requirements are most likely to slow the search, "
+                   "with a suggested fix for each. Flags also go into the copy-ready summary.")
+
 # ---------- Recent employer wage filings (H-1B) ----------
 comp_for_note = None
 if competitors is not None:
@@ -443,7 +477,10 @@ if competitors is not None:
                    "Only visa-sponsoring employers appear, so defense and ITAR-restricted employers are "
                    "under-represented, and seniority varies within each employer's filings. Not adjusted for "
                    "industry or to today.")
-        if view["filings"] >= 5:
+        if citizenship:
+            st.caption("ℹ️ This role requires U.S. citizenship, so these visa filings are context, not direct "
+                       "competitors, and they are left out of the copy-ready summary.")
+        elif view["filings"] >= 5:
             comp_for_note = {**view, "scope": scope, "period": period, "top": band_hi}
     else:
         st.caption("No filings for this role here.")
@@ -459,34 +496,77 @@ note = comp_note(published_median=float(row["A_MEDIAN"]),
     pay_txt=f"{money(band_lo)}–{money(band_hi)}" if is_band else money(offer), is_band=is_band, cov=cov,
     median=median, ind_label=ind_label, second=second,
     to_median=(median - band_hi) if band_hi < median else None, difficulty=difficulty, year=year,
-    link=APP_URL + "?" + urlencode(qp), competitors=comp_for_note)
+    link=APP_URL + "?" + urlencode(qp), competitors=comp_for_note, flags=req_flags)
 try:
     st.code(note, language=None, wrap_lines=True)
 except TypeError:
     st.code(note, language=None)
 st.caption("Use the copy icon at the top right of the box, then paste into an email. Edit freely.")
 
-# ---------- Same offer, other markets ----------
-st.markdown("#### Same pay, other metros")
-st.caption(f"Where {'this band' if is_band else 'this salary'} would rank among local pay for the same role "
-           "(metros with 500+ workers in the role)" + (", with the same industry adjustment." if prem else "."))
+# ---------- Where to source ----------
+st.markdown("#### Where to source")
+st.caption(f"Metros with 500+ {occ.lower()}, sorted by sourcing priority: how {'the top of your band' if is_band else 'your offer'} "
+           "would rank in local pay there" + (" (with the same industry adjustment)" if prem else "")
+           + ", and how much talent the metro has.")
+rank = {"Primary": 0, "Needs a strong pitch": 1, "Secondary": 2, "Low priority": 3}
 rows = []
 for _, r in areas[(areas["AREA_TITLE"] != "United States") & (areas["TOT_EMP"] >= 500)].iterrows():
     b = band_coverage(band_lo, band_hi, r, factor)
-    key = b["hi_pct"] if b["hi_pct"] is not None else (-1 if b["hi_label"].startswith("below") else 101)
-    rows.append({"Metro": short(r["AREA_TITLE"]),
-                 ("Band covers" if is_band else "Offer ranks"):
+    strat = sourcing_strategy(b["hi_pct"], b["hi_phrase"], r.get("LOC_QUOTIENT"), r["TOT_EMP"])
+    lq = r.get("LOC_QUOTIENT")
+    rows.append({"Metro": short(r["AREA_TITLE"]), "Priority": strat,
+                 "Workers": int(r["TOT_EMP"]),
+                 "Concentration": f"{lq:.1f}×" if pd.notna(lq) else "n/a",
+                 ("Band covers" if is_band else "Pay ranks"):
                      f"{b['lo_label']}–{b['hi_label']}" if is_band else b["hi_label"],
-                 "Local median": money(r["A_MEDIAN"] * factor), "_k": key})
+                 "Local median": money(r["A_MEDIAN"] * factor),
+                 "_r": rank[strat]})
 if rows:
-    comp = pd.DataFrame(rows).sort_values("_k", ascending=False).drop(columns="_k")
-    left, right = st.columns(2)
-    left.markdown("**Most competitive**")
-    show(left.dataframe, comp.head(8), hide_index=True)
-    right.markdown("**Least competitive**")
-    show(right.dataframe, comp.tail(8).iloc[::-1], hide_index=True)
+    src = pd.DataFrame(rows).sort_values(["_r", "Workers"], ascending=[True, False]).drop(columns="_r")
+    counts = src["Priority"].value_counts()
+    st.markdown(" · ".join(f"**{counts.get(k, 0)}** {k.lower()}" for k in rank))
+    show(st.dataframe, src.head(15), hide_index=True)
+    with st.expander(f"All {len(src)} metros"):
+        show(st.dataframe, src, hide_index=True)
+    st.caption("**Primary:** pay ranks at or above the local median and the metro has deep talent (5,000+ in the "
+               "role, or 500+ and at least 1.2× the national concentration). **Needs a strong pitch:** deep talent, "
+               "but your pay ranks below their median, so lead with relocation, remote days or career upside. "
+               "**Secondary:** competitive pay, thinner talent. Concentration is BLS's location quotient: 2.0× "
+               "means the role makes up twice its national share of local jobs. Workers are employed, not "
+               "necessarily looking (**rule of thumb**).")
 else:
     st.caption("No metros with 500+ workers in this role.")
+
+# ---------- Calculators ----------
+with st.expander("Calculators: candidate raise and contract rates"):
+    st.markdown("**What will it take to move a candidate?**")
+    k1, k2 = st.columns(2)
+    current = k1.number_input("Candidate's current base pay ($)", 20_000, 600_000,
+                              int(round(median / 1_000) * 1_000), 1_000)
+    raise_pct = k2.slider("Raise needed to move (%)", 0, 30, 10)
+    target = switching_target(current, raise_pct)
+    _, ph_t = percentile_of(target, row, factor)
+    gap = target - band_hi
+    vs = (f"{md_money(gap)} above the top of the band" if is_band else f"{md_money(gap)} above this offer") \
+        if gap > 0 else ("within the band" if is_band and target >= band_lo else
+                         "below the band" if is_band else "covered by this offer")
+    st.markdown(f"Target offer: **{md_money(target)}** (+{md_money(target - current)}), which is {ph_t} for "
+                f"{occ.lower()} {place} and {vs}.")
+    st.caption("Illustrative: the raise is your assumption, not a measured switching premium. Set it from what "
+               "candidates tell you.")
+    st.markdown("**Contract rate and annual salary**")
+    q1, q2, q3 = st.columns(3)
+    rate = q1.number_input("Hourly rate ($)", 10.0, 500.0, float(round(hourly_equivalent(band_hi))), 1.0)
+    hours = q2.number_input("Hours per week", 10, 80, 40, 1)
+    weeks = q3.number_input("Paid weeks per year", 30, 52, 52, 1)
+    annual = annualize(rate, hours, weeks)
+    _, ph_a = percentile_of(annual, row, factor)
+    st.markdown(f"**{md_money(rate)}/hour** is **{md_money(annual)} a year** at straight time, {ph_a} for "
+                f"{occ.lower()} {place}. {'The top of the band' if is_band else 'The offer'} works out to "
+                f"**{md_money(hourly_equivalent(band_hi))}/hour** at 40 hours × 52 weeks.")
+    st.caption("Straight time only: no overtime, benefits, bonuses or paid time off. Contractors usually cover "
+               "their own benefits and gaps between assignments, so contract rates tend to run above the salary "
+               "equivalent.")
 
 # ---------- Industry view ----------
 if ind is not None:
