@@ -5,18 +5,76 @@ import { h, combo, field, seg } from "./ui.js";
 
 export const DEFAULT = { occ: "17-2141", area: "99", lvl: "any" };
 
-export function readHash() {
-  const [path, q] = location.hash.replace(/^#\/?/, "").split("?");
-  const p = Object.fromEntries(new URLSearchParams(q || ""));
-  return { page: path || "", params: p };
+// Only market context and non-sensitive filters belong in the URL. Legacy links
+// containing private inputs are imported into this tab and immediately scrubbed.
+export const SHARED_KEYS = ["occ", "title", "cmp", "area", "ind", "lvl", "lo", "hi", "basis", "g"];
+const PAGE_KEYS = { locations: ["mode", "min", "r"], report: ["cs"] };
+const PRIVATE_KEYS = { offer: ["offer", "bonus", "cur", "exp"], price: ["target"],
+  locations: ["pay"], report: ["blo", "bhi", "x", "rlo", "rhi", "work", "reloc", "employment"] };
+const privateState = new Map();
+const contextKey = (page, p) => [page, p.occ, p.area, p.title || "", p.ind || ""].join("|");
+const present = (v) => v !== "" && v != null;
+export function normalizeParams(raw = {}) {
+  const p = { ...DEFAULT, ...raw };
+  if (!occOf(p.occ)) p.occ = DEFAULT.occ;
+  if (!areaOf(p.area)) p.area = DEFAULT.area;
+  if (!Object.hasOwn(LEVELS, p.lvl)) p.lvl = DEFAULT.lvl;
+  if (p.title && !D.meta.titles.some((t) => t.title === p.title && t.occ === p.occ)) delete p.title;
+  if (p.cmp && (!occOf(p.cmp) || p.cmp === p.occ)) delete p.cmp;
+  if (p.ind && !industry(p.occ, p.ind)) delete p.ind;
+  if (!["eci", "published", "manual"].includes(p.basis)) p.basis = present(p.g) ? "manual" : "eci";
+  for (const key of ["lo","hi","target","offer","cur","exp","pay","x","rlo","rhi","min","r","bonus","blo","bhi","g"]) {
+    if (!present(p[key])) { delete p[key]; continue; }
+    const n = Number(p[key]), cap = ["bonus","blo","bhi"].includes(key) ? 100 : key === "g" ? 20 : key === "r" ? 500 : 10000000;
+    if (!Number.isFinite(n) || n > cap || n < (key === "g" ? -10 : 0)) delete p[key];
+    else p[key] = n;
+  }
+  if (p.basis === "manual" && !present(p.g)) p.g = growthPct();
+  if (p.basis !== "manual") delete p.g;
+  if (!["reloc","remote","local"].includes(p.mode)) delete p.mode;
+  if (!["metro","nat"].includes(p.cs)) delete p.cs;
+  if (!["Not specified","On-site","Hybrid","Remote"].includes(p.work)) delete p.work;
+  if (!["Not specified","Offered","Not offered"].includes(p.reloc)) delete p.reloc;
+  if (!["Not specified","Direct hire","Contract","Contract-to-hire"].includes(p.employment)) delete p.employment;
+  return p;
+}
+export function carry(params, keys = SHARED_KEYS) {
+  const out = {}; keys.filter((key) => SHARED_KEYS.includes(key) || Object.values(PAGE_KEYS).flat().includes(key))
+    .forEach((key) => { if (present(params[key])) out[key] = params[key]; });
+  return new URLSearchParams(out).toString();
+}
+export function pageLink(page, p, { includeBand = true } = {}) {
+  const keys = [...SHARED_KEYS, ...(PAGE_KEYS[page] || [])].filter((key) => (includeBand && page !== "workspace") || !["lo", "hi"].includes(key));
+  const q = carry(p, keys);
+  return `#/${page}${q ? "?" + q : ""}`;
+}
+export function syncNav(params) {
+  document.querySelectorAll("[data-nav], [data-context-link]").forEach((a) => {
+    a.href = pageLink(a.dataset.nav || a.dataset.contextLink, params);
+  });
+}
+export function readHash(hash = location.hash) {
+  const [path, q] = hash.replace(/^#\/?/, "").split("?");
+  const page = ["price","offer","locations","strategy","workspace","report","about"].includes(path) ? path : "";
+  const raw = Object.fromEntries(new URLSearchParams(q || ""));
+  const normalized = normalizeParams(raw);
+  const key = contextKey(page, normalized);
+  const stored = privateState.get(key) || {};
+  const imported = Object.fromEntries((PRIVATE_KEYS[page] || []).filter((x) => present(normalized[x])).map((x) => [x, normalized[x]]));
+  const params = normalizeParams({ ...stored, ...normalized, ...imported });
+  privateState.set(key, { ...stored, ...imported });
+  return { page, params };
 }
 export function writeParams(page, params) {
-  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null && v !== 0 && v !== "0")).toString();
-  history.replaceState(null, "", `#/${page}${q ? "?" + q : ""}`);
+  const p = normalizeParams(params);
+  const key = contextKey(page, p);
+  privateState.set(key, Object.fromEntries((PRIVATE_KEYS[page] || []).filter((x) => present(p[x])).map((x) => [x, p[x]])));
+  history.replaceState(null, "", pageLink(page, p));
+  syncNav(p);
 }
-export function carry(params, keys = ["occ", "title", "cmp", "area", "ind", "lvl", "lo", "hi"]) {
-  const out = {}; keys.forEach((x) => { if (params[x]) out[x] = params[x]; });
-  return new URLSearchParams(out).toString();
+export function clearPrivate(page, params) {
+  privateState.delete(contextKey(page, params));
+  for (const key of PRIVATE_KEYS[page] || []) delete params[key];
 }
 
 function roleItems() {
@@ -57,6 +115,12 @@ export function roleSetup(params, onChange, { showLevel = true, levelLabel = "Ex
     field("Industry", ind, { hint: "(optional)" })];
   if (showLevel) f.push(field(levelLabel, seg(Object.entries(LEVELS).map(([kk, v]) => [kk, v.short || "Any"]), params.lvl || "any",
     (v) => onChange({ lvl: v })), { cls: "span-4" }));
+  const growth = h("input", { type: "number", min: -10, max: 20, step: 0.1, value: params.g ?? growthPct(), "aria-label": "Annual wage growth percentage" });
+  growth.disabled = params.basis !== "manual";
+  growth.addEventListener("change", () => onChange({ g: Number(growth.value) }));
+  f.push(field("Wage benchmark", seg([["eci", "ECI estimate"], ["published", "Unaged BLS"], ["manual", "Manual aging"]], params.basis || "eci",
+    (v) => { growth.disabled = v !== "manual"; onChange({ basis: v, g: v === "manual" ? Number(growth.value) : "" }); }), { cls: "span-2" }),
+    field("Annual wage growth (%)", growth, { hint: "(manual only)" }));
   return h("div", { class: "fields" }, f);
 }
 
@@ -69,8 +133,9 @@ export async function model(params) {
   if (!row) { row = rows.get("99"); fallback = true; a = areaOf("99"); }
   const nat = rows.get("99");
   const ind = params.ind ? industry(code, params.ind) : null;
-  const growth = params.g ? parseFloat(params.g) : growthPct();
-  const ag = aging(growth);
+  const basis = params.basis || (present(params.g) ? "manual" : "eci");
+  const growth = basis === "published" ? 0 : basis === "manual" ? Number(params.g ?? growthPct()) : growthPct();
+  const ag = basis === "published" ? { months: 0, growth: 0, factor: 1, desc: "published wages (no aging)", basis } : { ...aging(growth), basis, ...(basis === "manual" ? { desc: "a manually assumed " + growth.toFixed(1) + "% annual wage growth" } : {}) };
   const prem = ind ? ind.premium : 1;
   const factor = ag.factor * prem;
   const lvl = LEVELS[params.lvl || "any"] || LEVELS.any;
@@ -78,9 +143,9 @@ export async function model(params) {
   let cmp = null;
   if (params.cmp && occOf(params.cmp)) {
     const crows = await pay(params.cmp);
-    const crow = crows.get(a.id) || crows.get("99");
+    const crow = crows.get(a.id);
     const cprem = params.ind ? ((industry(params.cmp, params.ind) || {}).premium || 1) : 1;
-    if (crow) cmp = { occ: occOf(params.cmp), row: crow, median: crow.p50 * ag.factor * cprem };
+    if (crow) cmp = { industryMatched: !params.ind || Boolean(industry(params.cmp, params.ind)), occ: occOf(params.cmp), row: crow, median: crow.p50 * ag.factor * cprem };
   }
   const where = a.id === "99" ? "the U.S." : a.short;
   const place = a.id === "99" ? "nationally" : `in ${a.short}`;
@@ -89,10 +154,11 @@ export async function model(params) {
 }
 export function modelNotes(m) {
   const n = [];
-  if (m.fallback) n.push(h("div", { class: "callout warn" }, `BLS does not publish ${m.o.name.toLowerCase()} pay for that metro area (too few workers or responses), so national figures are shown.`));
+  if (m.fallback) n.push(h("div", { class: "callout warn" }, `No published wage estimate for ${m.o.name.toLowerCase()} in ${areaOf(m.requestedArea)?.short || "the selected metro"} is present in this dataset. National figures are shown; do not interpret them as local wages.`));
+  if (m.cmp && !m.cmp.industryMatched) n.push(h("div", { class: "callout warn" }, "Comparison occupation uses an all-industry benchmark because the selected industry is not available for it."));
   return n;
 }
 export function basisLine(m) {
-  return `${m.o.name} ${m.place}${m.ind ? `, adjusted for ${m.ind.name.toLowerCase()} (${m.prem >= 1 ? "+" : ""}${Math.round((m.prem - 1) * 100)}% vs national)` : ""}. BLS May ${D.meta.year} pay aged ${m.ag.months} months to today using ${m.ag.desc}.`;
+  return `${m.o.name} ${m.place}${m.ind ? `, adjusted for ${m.ind.name.toLowerCase()} (${m.prem >= 1 ? "+" : ""}${Math.round((m.prem - 1) * 100)}% vs national)` : ""}. BLS May ${D.meta.year} pay. ${m.ag.basis === "published" ? "No wage aging applied; any selected industry premium is still modeled." : `Modeled to today (${m.ag.months} months) using ${m.ag.desc}; not an observed current wage.`}`;
 }
 export { k };

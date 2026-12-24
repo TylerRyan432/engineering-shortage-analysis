@@ -62,14 +62,14 @@ export function field(label, control, { hint, cls } = {}) {
 export function seg(options, value, onChange) {
   const wrap = h("div", { class: "seg", role: "radiogroup" });
   options.forEach(([v, label]) => wrap.append(h("button", { type: "button", class: v === value ? "on" : "", role: "radio",
-    "aria-checked": v === value ? "true" : "false", onclick: () => { [...wrap.children].forEach((b) => b.classList.remove("on")); 
-      wrap.querySelector(`[data-v="${v}"]`).classList.add("on"); onChange(v); }, "data-v": v }, label)));
+    "aria-checked": v === value ? "true" : "false", onclick: () => { [...wrap.children].forEach((b) => { b.classList.remove("on"); b.setAttribute("aria-checked", "false"); });
+      wrap.querySelector(`[data-v="${v}"]`).classList.add("on"); wrap.querySelector(`[data-v="${v}"]`).setAttribute("aria-checked", "true"); onChange(v); }, "data-v": v }, label)));
   return wrap;
 }
 export function numberInput(value, { placeholder = "", step = 1000, min = 0 } = {}) {
   return h("input", { type: "number", inputmode: "numeric", min, step, placeholder, value: value || "" });
 }
-export const num = (input) => { const v = parseFloat(String(input.value).replace(/[$,]/g, "")); return isNaN(v) ? 0 : v; };
+export const num = (input) => { const v = parseFloat(String(input.value).replace(/[$,]/g, "")); return !Number.isFinite(v) || v < 0 ? 0 : v; };
 
 export function kpis(items) {
   return h("div", { class: "kpis" }, items.map(([l, v, n]) => h("div", { class: "kpi" }, h("div", { class: "l" }, l), h("div", { class: "v" }, v), n ? h("div", { class: "n" }, n) : null)));
@@ -83,14 +83,22 @@ export function table(headers, rows, { numCols = [], hlRow = null, sortable = fa
     data.forEach((r) => tbody.append(h("tr", { class: hlRow && hlRow(r) ? "hl" : "" },
       r.map((c, i) => h("td", { class: numCols.includes(i) ? "num" : "" }, c && c.display !== undefined ? c.display : c)))));
   }
-  if (sortable) thead.querySelectorAll("th").forEach((th, i) => th.addEventListener("click", () => {
+  if (sortable) thead.querySelectorAll("th").forEach((th, i) => {
+    th.tabIndex = 0; th.setAttribute("aria-sort", "none");
+    const sort = () => {
     dir[i] = !dir[i];
+    thead.querySelectorAll("th").forEach((el) => el.setAttribute("aria-sort", "none"));
+    th.setAttribute("aria-sort", dir[i] ? "descending" : "ascending");
     const key = (c) => (c && c.sort !== undefined ? c.sort : c);
     data.sort((a, b) => { const x = key(a[i]), y = key(b[i]); const s = x == null ? 1 : y == null ? -1 : x > y ? 1 : x < y ? -1 : 0; return dir[i] ? -s : s; });
     draw();
-  }));
+    };
+    th.addEventListener("click", sort);
+    th.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sort(); } });
+  });
   draw();
-  return h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, thead), tbody));
+  // Wide tables scroll sideways; make that reachable from the keyboard.
+  return h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": headers.join(", ").slice(0, 100) }, h("table", {}, h("thead", {}, thead), tbody));
 }
 // sortable cell: {display, sort}
 export const cell = (display, sort) => ({ display, sort });
@@ -126,9 +134,9 @@ export function payChart(row, factor, { band = null, markers = [], level = null 
   });
   s += `</svg>`;
   const legend = h("div", { class: "legend" },
-    h("span", {}, h("i", { style: { background: "#10243B" } }), "Market pay percentiles (today)"),
+    h("span", {}, h("i", { style: { background: "#10243B" } }), "Selected wage benchmark"),
     band ? h("span", {}, h("i", { style: { background: "#2563EB" } }), "Your pay") : null,
-    level ? h("span", {}, h("i", { style: { background: "#CCEFE9" } }), "Typical for the chosen experience level") : null);
+    level ? h("span", {}, h("i", { style: { background: "#CCEFE9" } }), "Assumed experience-level benchmark") : null);
   return h("div", {}, h("div", { html: s }), legend);
 }
 export const pill = (text, t) => h("span", { class: `pill ${t}` }, text);

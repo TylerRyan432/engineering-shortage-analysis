@@ -16,22 +16,24 @@ export function buildBrief(m, s) {
   const cur = opts[0];
   const cov = bandCoverage(lo, hi, m.row, m.factor);
   const payTxt = isBand ? `${money(lo)}-${money(hi)}` : money(hi);
-  const loc = m.a.id === "99" && s.work === "Remote" ? "Remote, U.S." : (m.a.id === "99" ? "United States" : m.a.short);
+  const loc = m.fallback ? (D.areaById.get(m.requestedArea)?.short || "Requested metro") + " (national wage benchmark)" : m.a.id === "99" && s.work === "Remote" ? "Remote, U.S." : (m.a.id === "99" ? "United States" : m.a.short);
   const bl = [(isBand ? `The proposed range of ${payTxt} ${cov.span} for ${occL} ${m.place}` : `The offer of ${payTxt} lands ${cov.hi.phrase} for ${occL} ${m.place}`)
-    + `, where the median is about ${money(round(m.median))} today.`];
-  const ceilingPct = cur.phrase.includes("above") ? 100 : (cur.pct || 0);
+    + `, where the median is about ${money(round(m.median))}.`];
+  const ceilingPct = cur.pct;
   const band = m.lvl.band;
-  if (!band || ceilingPct < band[0]) bl.push(`That ceiling ${cur.reach.charAt(0).toLowerCase() + cur.reach.slice(1).replace("; ", ", ")}.`);
+  if (!band) bl.push("The ceiling and range midpoint describe different budget scenarios; neither establishes the actual hiring salary.");
   if (band) {
-    const lvl = m.lvl.short.toLowerCase(), art = /^[aeiou]/.test(lvl) ? "an" : "a";
-    const [a, b] = band.map((p) => money(round(payAt(p, m.row, m.factor))));
-    if (ceilingPct < band[0]) bl.push(`Because the role is scoped at ${lvl} level, expect most qualified candidates to look for at least about ${a}.`);
-    else if (ceilingPct < band[1]) bl.push(`For ${art} ${lvl}-level role, typical pay runs about ${a}-${b}, so the ceiling reaches the lower part of that range.`);
-    else bl.push(`For ${art} ${lvl}-level role, typical pay runs about ${a}-${b}, and the range covers it.`);
+    const lvl = m.lvl.short.toLowerCase();
+    const [a, b] = band.map((p) => payAt(p, m.row, m.factor));
+    if (a != null && b != null) {
+      const fit = hi < a ? "The ceiling is below that benchmark." : hi < b ? "The ceiling reaches part of that benchmark."
+        : lo > b ? "The proposed range is above that benchmark." : lo <= a ? "The budget spans that benchmark." : "The budget overlaps that benchmark.";
+      bl.push(`For the selected ${lvl} scope, the assumed percentile-based benchmark is about ${money(round(a))}-${money(round(b))}. ${fit} This is not measured pay by years of experience.`);
+    } else bl.push("The selected experience-level benchmark cannot be estimated reliably from the available percentile points.");
   }
-  if (m.cmp && m.cmp.occ.family === m.o.family) {
-    if (m.cmp.median > hi * 1.05) bl.push(`Candidates from ${field(m.cmp.occ.name)} roles earn a median of about ${money(round(m.cmp.median))}, so that background will be hard to attract at this range.`);
-    else if (m.cmp.median < m.median * 0.95) bl.push(`Candidates from ${field(m.cmp.occ.name)} roles earn a median of about ${money(round(m.cmp.median))}, so the range is more competitive for that background.`);
+  if (m.fallback) bl.push("The requested local wage estimate is unavailable; this brief uses national data instead.");
+  if (m.cmp && m.cmp.industryMatched) {
+    bl.push(`The comparable occupation, ${m.cmp.occ.name.toLowerCase()}, has a benchmark median of about ${money(round(m.cmp.median))} in the same market. This is not evidence of candidate availability or fit.`);
   }
   for (const o of opts.slice(1)) if (o.option === "Approved exception" || o.option === "Recommended range")
     bl.push(`The ${o.option.toLowerCase()} up to ${money(o.hi)} would reach ${bareP(o.phrase)}.`);
@@ -41,42 +43,43 @@ export function buildBrief(m, s) {
   let supply;
   if (m.a.id === "99") {
     const top = [...m.rows.entries()].filter(([id, r]) => id !== "99" && r.emp).sort((a, b) => b[1].emp - a[1].emp).slice(0, 3).map(([id]) => D.areaById.get(id).short);
-    supply = `About ${m.row.emp.toLocaleString()} people work as ${occL} nationwide. The largest groups are in ${top.slice(0, -1).join(", ")} and ${top[top.length - 1]}.${s.work === "Remote" ? " As a remote role, you can recruit from all of them." : ""}`;
+    supply = `About ${m.row.emp.toLocaleString()} people work as ${occL} nationwide. ${top.length ? "Largest reported metro groups: " + top.join(", ") + "." : "Metro breakdown unavailable."}${s.work === "Remote" ? " Remote eligibility and geographic restrictions still need confirmation." : ""}`;
   } else {
     const lq = m.row.lq;
     const conc = lq == null ? "" : lq >= 1.2 ? `, ${lq.toFixed(1)} times the national concentration` : lq <= 0.8 ? `, a lower concentration than the national average (${lq.toFixed(1)} times)` : ", close to the national average concentration";
-    supply = `About ${(m.row.emp || 0).toLocaleString()} people work as ${occL} in the ${m.a.short} area${conc}.`;
+    supply = `About ${m.row.emp == null ? "an unpublished number of" : m.row.emp.toLocaleString()} people work as ${occL} in the ${m.a.short} area${conc}.`;
     if (s.near && s.near.n > 1) supply += ` Within about 60 miles there are roughly ${s.near.total.toLocaleString()} across ${s.near.n} metro areas.`;
   }
-  supply += " Most of these people are employed; the pool a search can actually reach is the share open to a move.";
+  supply += " Employment is not a count of available or qualified candidates.";
   const selling = (s.bonusLo ? [`Target bonus of ${bonusTxt} of base on top of salary.`] : []).concat(s.sell || []);
   const target = band ? band[1] : 50;
-  const nxt = ceilingPct < target ? opts[1] : null;
+  const nxt = (ceilingPct != null && ceilingPct < target || hi < (payAt(target, m.row, m.factor) || 0)) ? opts[1] : null;
   const decisions = [];
   if (nxt) decisions.push(`Approve the pay ceiling: keep ${money(hi)} (${noThe(cur.phrase)}) or move toward ${money(nxt.hi)} (${noThe(nxt.phrase)}).`);
   decisions.push(...(s.decisions || []));
   if (!(s.decisions || []).length && (s.work === "On-site" || s.work === "Hybrid") && s.reloc === "Not specified")
-    decisions.push("Confirm whether relocation support is available; it widens the search beyond commuting distance.");
+    decisions.push("Confirm whether relocation support is available; it may expand the geographic search.");
   const comp = s.comp && s.comp.rows.length ? {
-    note: `Wage commitments these employers filed ${s.comp.national || m.a.id === "99" ? "nationwide" : "in " + m.a.short} for ${occL} (${s.comp.period}, U.S. Department of Labor visa filings). Titles and levels vary, so read them as reference points for what competitors pay engineers in this field, not as offers for this exact role.`,
+    note: `Wage commitments these employers filed ${s.comp.national ? "nationwide" : "in " + (s.comp.scopeName || m.a.short)} for ${occL} (${s.comp.period}, U.S. Department of Labor visa filings). Selected examples: ${s.comp.rows.length} employers, ${s.comp.rows.reduce((n,r) => n+r.filings, 0)} filings. Titles and levels vary. These are not verified competitors, current openings, actual hires, or a representative pay sample. ${s.comp.rows.length < 5 || s.comp.rows.reduce((n,r)=>n+r.filings,0)<20 ? "Limited sample; interpret cautiously." : ""}`,
     rows: s.comp.rows.map((r) => [r.employer, String(r.filings), money(r.median), r.title]) } : null;
-  const about = `Pay data: U.S. Bureau of Labor Statistics, Occupational Employment and Wage Statistics (May ${D.meta.year}), ${occL} ${m.a.id === "99" ? "in the United States" : "in " + m.a.name}${m.ind ? `, adjusted for ${m.ind.name.toLowerCase()} employers` : ""}. Figures are aged to today using ${m.ag.desc}; the published figures are listed under market pay detail. BLS pay covers base wages and some incentive pay across all experience levels; it excludes annual performance bonuses, equity and benefits. Employer figures are U.S. Department of Labor visa wage filings (LCA): wage commitments, not job postings or hires. Experience-level ranges are rules of thumb. This analysis describes the market; it does not predict how long a search will take.`;
+  const about = `Pay data: U.S. Bureau of Labor Statistics, Occupational Employment and Wage Statistics (May ${D.meta.year}), ${occL} ${m.a.id === "99" ? "in the United States" : "in " + m.a.name}${m.ind ? `, adjusted for ${m.ind.name.toLowerCase()} employers` : ""}. ${m.ag.basis === "published" ? "Published wages are displayed without aging" : "Figures are modeled to today using " + m.ag.desc + " (not observed current wages)"}; the published figures are listed under market pay detail. BLS pay covers base wages and some incentive pay across all experience levels; it excludes annual performance bonuses, equity and benefits. Employer figures are U.S. Department of Labor visa wage filings (LCA): wage commitments, not job postings or hires. Experience-level ranges are rules of thumb. This analysis describes the market; it does not predict how long a search will take.`;
+  const contractNote = ["Contract","Contract-to-hire"].includes(s.employment) ? " Annual occupational wages are not contract rates or client bill rates; benefits, paid hours, overtime and employer costs are separate." : "";
   const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   const title = s.roleTitle || m.title;
   return {
     title, loc, today,
-    subtitle: [loc, `Benchmark: ${occL}`].concat(s.preparedFor ? [`Prepared for ${s.preparedFor}`] : [], [today]).join(" | "),
+    subtitle: [loc, `Benchmark: ${occL}`, ...(s.employment && s.employment !== "Not specified" ? [s.employment] : [])].concat(s.preparedFor ? [`Prepared for ${s.preparedFor}`] : [], [today]).join(" | "),
     bottomLine: bl.join(" "),
-    kpis: [["Proposed base", isBand ? `${k(lo)}-${k(hi)}` : k(hi), "Annual salary"], ["Market median today", k(m.median), `BLS published ${k(m.row.p50)}`],
+    kpis: [["Proposed base", isBand ? `${k(lo)}-${k(hi)}` : k(hi), "Annual salary"], ["Market median", k(m.median), `BLS published ${k(m.row.p50)}`],
       ["Your ceiling reaches", cov.hiLabel, m.a.id === "99" ? "Percentile of U.S. pay" : "Percentile of local pay"],
       ["People in this role", m.row.emp ? m.row.emp.toLocaleString() : "n/a", m.a.id === "99" ? "Nationwide" : `In the ${m.a.short} area`]],
     chart: { row: m.row, factor: m.factor, lo, hi, level: m.levelRange },
     options: opts.map((o) => [o.option, o.lo !== o.hi ? `${money(o.lo)}-${money(o.hi)}` : money(o.hi), noThe(o.phrase), o.reach]),
-    competitors: comp, supply, selling, tradeoffs: s.trade || [], decisions,
-    percentiles: PCTS.map((p) => [p === 50 ? "Median" : ordinal(p), money(round(m.row["p" + p] * m.factor, 100)), money(m.row["p" + p])]),
-    about, contact: s.contact || "",
+    competitors: comp, supply, selling, strategy: s.strategy || null, tradeoffs: s.trade || [], decisions,
+    percentiles: PCTS.map((p) => [p === 50 ? "Median" : ordinal(p), money(m.row["p" + p] == null ? null : round(m.row["p" + p] * m.factor, 100)), money(m.row["p" + p])]),
+    about: about + contractNote, contact: s.contact || "",
     summary: [title, loc, isBand ? `${k(lo)}-${k(hi)}` : k(hi), k(m.median), cov.hiLabel],
-    key: `${title}|${m.a.id}`,
+    key: `${title}|${m.requestedArea || m.a.id}`,
   };
 }
 
@@ -134,7 +137,7 @@ class Doc {
     this.d.setFillColor(...BLUE); this.d.roundedRect(X(c.lo), y + 5, Math.max(1.5, X(c.hi) - X(c.lo)), 2.6, 1.2, 1.2, "F");
     this.font(7.5, "bold", BLUE); this.d.text(c.lo === c.hi ? `Proposed ${k(c.hi)}` : `Proposed ${k(c.lo)}-${k(c.hi)}`, (X(c.lo) + X(c.hi)) / 2, y + 12, { align: "center" });
     this.y += hgt - 4;
-    this.para("Ticks: market pay percentiles aged to today; blue: proposed pay" + (c.level ? "; shading: typical pay for the experience level (rule of thumb)." : "."), { size: 7, color: GREY });
+    this.para("Ticks: selected market wage benchmark; blue: proposed pay" + (c.level ? "; shading: typical pay for the experience level (rule of thumb)." : "."), { size: 7, color: GREY });
   }
   table(headers, rows, widths, size = 8) {
     const lh = size * 0.42, pad = 1.6;
@@ -163,15 +166,18 @@ function section(doc, b, inPack) {
   doc.h1(b.title); doc.para(b.subtitle, { size: 9, color: GREY });
   doc.callout("Bottom line", b.bottomLine); doc.kpis(b.kpis);
   doc.h2("Where your pay sits in this market", 40); doc.chart(b.chart);
-  doc.h2("Pay options", 30); doc.table(["Option", "Base pay", "Ceiling reaches", "What that ceiling typically buys"], b.options, [40, 32, 30, 77.9]);
+  doc.h2("Pay options", 30); doc.table(["Option", "Base pay", "Ceiling reaches", "Ceiling vs assumed level"], b.options, [40, 32, 30, 77.9]);
   doc.para("Experience levels follow a rule of thumb: entry pay sits around the 10th-25th percentile, intermediate 25th-50th, senior 50th-75th and lead 75th-90th. Actual pay also depends on skills, industry and timing.", { size: 7.5, color: GREY });
-  if (b.competitors) { doc.h2("Who you are competing with", 30 + 8 * b.competitors.rows.length); doc.para(b.competitors.note, { size: 8.5, color: GREY });
+  if (b.competitors) { doc.h2("Potential competing employers", 30 + 8 * b.competitors.rows.length); doc.para(b.competitors.note, { size: 8.5, color: GREY });
     doc.table(["Employer", "Filings", "Median filed wage", "Most common title"], b.competitors.rows, [62, 17, 31, 69.9]); }
   doc.h2("Talent supply", 22); doc.para(b.supply);
+  if (b.strategy) { doc.h2("Sourcing strategy", 45); doc.para(b.strategy.overview);
+    if(b.strategy.rows.length) doc.table(["Metro","Reported employment","Wage reference"],b.strategy.rows,[70,50,59.9]);
+    doc.para(b.strategy.note,{size:8,color:GREY}); }
   if (b.selling.length) { doc.h2("Your selling points", 20); doc.bullets(b.selling); }
   if (b.tradeoffs.length) { doc.h2("Requirements to weigh", 20); doc.bullets(b.tradeoffs); }
   if (b.decisions.length) { doc.h2("Decisions needed", 22); doc.bullets(b.decisions, true); }
-  doc.h2("Market pay detail", 38); doc.table(["Percentile", "Pay today (estimated)", "BLS published"], b.percentiles, [40, 50, 50]);
+  doc.h2("Market pay detail", 38); doc.table(["Percentile", "Benchmark pay", "BLS published"], b.percentiles, [40, 50, 50]);
   doc.h2("About this analysis", 40); doc.para(b.about, { size: 8, color: GREY });
   if (!inPack && b.contact) doc.para(`Contact: ${b.contact}`, { size: 8.5, color: GREY });
 }
