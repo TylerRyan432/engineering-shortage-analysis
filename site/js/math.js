@@ -16,13 +16,15 @@ export function ordinal(n) {
   const s = (n % 100 >= 10 && n % 100 <= 20) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
   return `${n}${s}`;
 }
-export const money = (x) => x == null || isNaN(x) ? "n/a" : "$" + Math.round(x).toLocaleString("en-US");
-export const k = (x) => x == null || isNaN(x) ? "n/a" : "$" + Math.round(x / 1000).toLocaleString("en-US") + "k";
-export const round = (x, to = 1000) => Math.round(x / to) * to;
+export const money = (x) => x == null || !Number.isFinite(x) ? "n/a" : "$" + Math.round(x).toLocaleString("en-US");
+export const k = (x) => x == null || !Number.isFinite(x) ? "n/a" : "$" + Math.round(x / 1000).toLocaleString("en-US") + "k";
+export const round = (x, to = 1000) => x == null || !Number.isFinite(x) ? null : Math.round(x / to) * to;
 
 // published percentile points [[pct, pay]] for a row {p10..p90}, scaled by factor
 export function points(row, factor = 1) {
-  return PCTS.map((p) => [p, row["p" + p]]).filter(([, w]) => w != null).map(([p, w]) => [p, w * factor]);
+  if (!row || !Number.isFinite(factor) || factor <= 0) return [];
+  const pts = PCTS.map((p) => [p, row["p" + p]]).filter(([, w]) => Number.isFinite(w) && w > 0).map(([p, w]) => [p, w * factor]);
+  return pts.every(([, w], i) => !i || w >= pts[i - 1][1]) ? pts : [];
 }
 function interp(x, xs, ys) {
   if (x <= xs[0]) return ys[0];
@@ -34,11 +36,13 @@ function interp(x, xs, ys) {
 // {pct|null, phrase}
 export function percentileOf(pay, row, factor = 1) {
   const pts = points(row, factor);
-  if (pts.length < 2) return { pct: null, phrase: "not enough BLS data" };
+  if (pts.length < 2 || !Number.isFinite(pay) || pay <= 0) return { pct: null, phrase: "not enough BLS data" };
   const ps = pts.map((x) => x[0]), ws = pts.map((x) => x[1]);
-  if (pay < ws[0]) return { pct: null, phrase: `below the ${ordinal(ps[0])} percentile` };
-  if (pay > ws[ws.length - 1]) return { pct: null, phrase: `above the ${ordinal(ps[ps.length - 1])} percentile` };
-  const pct = interp(Math.log(pay), ws.map(Math.log), ps);
+  if (pay < ws[0]) return { pct: null, bound: ps[0], direction: "below", phrase: `below the ${ordinal(ps[0])} percentile` };
+  if (pay > ws[ws.length - 1]) return { pct: null, bound: ps[ps.length - 1], direction: "above", phrase: `above the ${ordinal(ps[ps.length - 1])} percentile` };
+  const equal = pts.filter(([, wage]) => Math.abs(wage - pay) < 1e-7);
+  if (equal.length > 1) return { pct: null, phrase: `between the ${ordinal(equal[0][0])} and ${ordinal(equal.at(-1)[0])} percentiles (tied wages)` };
+  const pct = equal.length ? equal[0][0] : interp(Math.log(pay), ws.map(Math.log), ps);
   return { pct, phrase: `at the ${ordinal(pct)} percentile` };
 }
 export function payAt(pct, row, factor = 1) {
@@ -53,8 +57,8 @@ export function pctLabel(r) { // short label: "49th", "below 10th"
 
 export function positioning(r, cuts = CUTS) {
   const [c1, c2, c3, c4] = cuts;
-  if (r.phrase.startsWith("below") || (r.pct != null && r.pct < c1)) return POSITIONS[0];
-  if (r.phrase.startsWith("above") || (r.pct != null && r.pct > c4)) return POSITIONS[4];
+  if ((r.direction === "below" && r.bound <= c1) || (r.pct != null && r.pct < c1)) return POSITIONS[0];
+  if ((r.direction === "above" && r.bound >= c4) || (r.pct != null && r.pct > c4)) return POSITIONS[4];
   if (r.pct == null) return "Insufficient data";
   if (r.pct < c2) return POSITIONS[1];
   if (r.pct <= c3) return POSITIONS[2];
@@ -70,21 +74,21 @@ export function bandCoverage(lo, hi, row, factor = 1) {
   const a = percentileOf(lo, row, factor), b = percentileOf(hi, row, factor);
   const bareP = (ph) => ph.replace("at the ", "the ").replace(" percentile", "");
   let span;
-  if (a.phrase.startsWith("below") && b.phrase.startsWith("below")) span = "sits entirely below the 10th percentile";
-  else if (a.phrase.startsWith("above") && b.phrase.startsWith("above")) span = "sits entirely above the 90th percentile";
+  if (a.phrase.startsWith("below") && b.phrase.startsWith("below")) span = `sits entirely ${a.phrase}`;
+  else if (a.phrase.startsWith("above") && b.phrase.startsWith("above")) span = `sits entirely ${a.phrase}`;
+  else if (a.phrase === "not enough BLS data" || b.phrase === "not enough BLS data") span = "cannot be ranked with the available wage estimates";
+  else if (a.phrase === b.phrase) span = `lands ${a.phrase}`;
   else span = `runs from ${bareP(a.phrase)} to ${bareP(b.phrase)} percentile`;
   return { lo: a, hi: b, span, loLabel: pctLabel(a), hiLabel: pctLabel(b) };
 }
 
 export function reachText(pct, phrase = "") {
-  if (pct == null) return phrase.includes("above") ? "Sits above typical pay for all experience levels"
-    : "Matches entry-level pay; below what most experienced engineers earn";
-  const p = Math.round(pct);
-  if (p < 25) return "Matches entry-level pay; below what most experienced engineers earn";
-  if (p < 50) return "Matches typical intermediate (3-5 year) pay; below what most senior candidates earn";
-  if (p < 63) return "Reaches the lower half of typical senior (6-10 year) pay";
-  if (p < 75) return "Covers most typical senior (6-10 year) pay";
-  return "Covers senior pay and reaches lead / principal candidates";
+  if (pct == null) return phrase.startsWith("above") || phrase.startsWith("below")
+    ? `Falls ${phrase}; exact rank is unknown` : "Insufficient data to assess the ceiling";
+  if (pct < 25) return "Within or below the assumed entry-level benchmark";
+  if (pct < 50) return "Within the assumed intermediate-level benchmark";
+  if (pct < 75) return "Within the assumed senior-level benchmark";
+  return "At or above the assumed lead-level benchmark floor";
 }
 
 export function payOptions(row, factor, lo, hi, { stretch = null, rec = null, cuts = CUTS } = {}) {
@@ -97,14 +101,15 @@ export function payOptions(row, factor, lo, hi, { stretch = null, rec = null, cu
   for (const [p, name] of [[50, "Ceiling at market median"], [75, "Ceiling at 75th percentile"]]) {
     const v = payAt(p, row, factor);
     if (v && v > hi * 1.01 && ceilings.every((c) => Math.abs(v - c) > 0.02 * v)) {
-      out.push(opt(name, lo, round(v))); ceilings.push(v);
+      out.push(opt(name, lo, Math.ceil(v / 1000) * 1000)); ceilings.push(v);
     }
   }
   return [out[0], ...out.slice(1).sort((a, b) => a.hi - b.hi).slice(0, 4)];
 }
 
 export function sourcingStrategy(pct, phrase, lq, workers, competitivePct = 40) {
-  const payOk = phrase.startsWith("above") || (pct != null && pct >= competitivePct);
+  const lower = phrase.match(/^above the (\d+)/);
+  const payOk = (lower && Number(lower[1]) >= competitivePct) || (pct != null && pct >= competitivePct);
   const deep = (workers != null && workers >= 5000) || (lq != null && lq >= 1.2 && workers != null && workers >= 500);
   if (payOk && deep) return "Primary";
   if (payOk) return "Secondary";

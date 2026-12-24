@@ -8,6 +8,7 @@ Writes site/data/*.json (commit these). No client or candidate data is involved.
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import io
 import json
@@ -60,14 +61,23 @@ def short(title: str) -> str:
 def write(name: str, obj) -> int:
     p = OUT / name
     p.parent.mkdir(parents=True, exist_ok=True)
-    txt = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    txt = json.dumps(obj, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     p.write_text(txt)
     return len(txt)
 
 
 def main():
+    global OUT
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--year",type=int)
+    parser.add_argument("--out-dir",type=Path,default=OUT)
+    parser.add_argument("--lca-fy",type=int,help="Use this pre-downloaded cumulative Q4 LCA workbook")
+    parser.add_argument("--eci-file",type=Path,default=TOOL/"eci_wage_growth.json")
+    args=parser.parse_args()
+    OUT=args.out_dir
     years = sorted(int("20" + m.group(1)) for p in RAW.glob("oesm*ma.zip") if (m := re.match(r"oesm(\d\d)ma", p.name)))
-    year = years[-1]
+    year = args.year or (years[-1] if years else None)
+    if year is None: raise SystemExit("No downloaded OEWS files found.")
     yy = str(year)[-2:]
     print(f"OEWS May {year}")
     metro = read_xlsx(RAW / f"oesm{yy}ma.zip", r"^MSA")
@@ -139,7 +149,12 @@ def main():
     lca = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lca)
     lca.OCCUPATIONS = {c: v[0] for c, v in OCCUPATIONS.items()}
-    path, period = lca.latest_lca()
+    if args.lca_fy:
+        path = lca.RAW / f"LCA_Disclosure_Data_FY{args.lca_fy}_Q4.xlsx"
+        if not path.exists(): raise SystemExit("Specified Q4 disclosure workbook is missing.")
+        period = f"FY{args.lca_fy}, Oct {args.lca_fy - 1}–Sep {args.lca_fy}"
+    else:
+        path, period = lca.latest_lca()
     zip_geo, county_geo = lca.geography()
     f = lca.clean(lca.read_lca(path), zip_geo, county_geo)
     summ = lca.summarize(f, period)
@@ -157,7 +172,7 @@ def main():
         o["filings"] = emp_counts.get(o["code"], 0)
 
     titles = [{"title": t, "occ": a, "compare": b} for t, (a, b) in TITLES.items()]
-    eci = json.loads((TOOL / "eci_wage_growth.json").read_text()) if (TOOL / "eci_wage_growth.json").exists() else None
+    eci = json.loads(args.eci_file.read_text()) if args.eci_file.exists() else None
     write("meta.json", {"year": year, "families": FAMILIES, "occupations": occ_meta, "titles": titles,
                         "rpp_year": int(rpp_year), "lca_period": period, "eci": eci})
     print(f"Done: {len(occ_meta)} occupations, LCA {period}")

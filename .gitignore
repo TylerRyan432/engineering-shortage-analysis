@@ -12,3 +12,6 @@ contact_email.txt
 # Mac
 .DS_Store
 *.command
+
+# Generic local website preview (contains no personal configuration)
+!Open-local-preview.command

@@ -1,0 +1,332 @@
+{
+  "schema": 1,
+  "status": "passed_with_warnings",
+  "validated_at": "2026-12-24T05:18:20+00:00",
+  "vintages": {
+    "oews_year": 2025,
+    "eci_period": "September 2026",
+    "lca_period": "FY2026, Oct 2025–Sep 2026",
+    "rpp_year": 2025,
+    "gazetteer_year": 2023
+  },
+  "coverage": {
+    "occupations": 40,
+    "areas": 394,
+    "pay_rows": 7398,
+    "metro_pay_rows": 7358,
+    "full_percentile_rows": 7398,
+    "industry_rows": 1364,
+    "employer_rows": 12661,
+    "filings": 11995,
+    "mapped_metros": 393,
+    "rpp_metros": 387
+  },
+  "warnings": [
+    "Some metro RPP values unavailable."
+  ],
+  "errors": [],
+  "error_count": 0,
+  "comparison": {},
+  "files": {
+    "meta.json": {
+      "sha256": "b7f35b2a47e43d63e07075749fef02de01d6f287ac982344178a37bbcd69481b",
+      "bytes": 10966
+    },
+    "areas.json": {
+      "sha256": "4fe6c31346edea6792ce3c33cc0baa7ac27e0696684353695bb24686139731f6",
+      "bytes": 42386
+    },
+    "industries.json": {
+      "sha256": "4d0a3d35a699839a395a10ff27a2ba19578ca91f914d30ac67c1ef2928810ffc",
+      "bytes": 194200
+    },
+    "pay/17-2011.json": {
+      "sha256": "9a25ef8e3512067812b0503f9ae84dd8d8f4abe1178280b6309d7872030ca405",
+      "bytes": 4821
+    },
+    "employers/17-2011.json": {
+      "sha256": "bb0bec06116a1ec49194240529e033dc62f742cd0be9544113ef6e73904fe609",
+      "bytes": 7929
+    },
+    "pay/17-2021.json": {
+      "sha256": "56b6ffe13e7d5cef4d20324f02b3b87ef43c306e3a6ea7e01d7bf889d9eb819a",
+      "bytes": 332
+    },
+    "employers/17-2021.json": {
+      "sha256": "e1014eb17965adadc437fba41354f83509e5dba585a6a35a48adced77e73d0e9",
+      "bytes": 2429
+    },
+    "pay/17-2031.json": {
+      "sha256": "ef0191684d98cd80153799725c1bf7c3a3f575b1bd8c98e3385d08953e1222e2",
+      "bytes": 3476
+    },
+    "employers/17-2031.json": {
+      "sha256": "9c190f3098b81fc700b86998b73bf09445bceb2d2f081e5dcf3cd3c9425fc66c",
+      "bytes": 34267
+    },
+    "pay/17-2041.json": {
+      "sha256": "5ab06e13e0e78604f4e232e4f4bdab139417747dd250b279312369559677bfa1",
+      "bytes": 4112
+    },
+    "employers/17-2041.json": {
+      "sha256": "792e18ff52f5b4217e37fbef428cf719c9e902798c444a4280cbffabdc19fad0",
+      "bytes": 27898
+    },
+    "pay/17-2051.json": {
+      "sha256": "456ea247ecc54c9d2a1790c99f450742c7714a018aeaaec5adb8320b81702577",
+      "bytes": 19188
+    },
+    "employers/17-2051.json": {
+      "sha256": "73d9546355987c4cd60e0b0c17234641e97502af6ef7cd6d2d9bb14118b813b6",
+      "bytes": 113885
+    },
+    "pay/17-2061.json": {
+      "sha256": "8aed41d017203594d5d80f18c19d5bfea9acd3791bf4712305f8db396f3ab862",
+      "bytes": 4999
+    },
+    "employers/17-2061.json": {
+      "sha256": "b00bba5ab690d0a890ac0ef5c46dc1743eb1de0cf6e2ee3edd78e6c5ee9fabe3",
+      "bytes": 17410
+    },
+    "pay/17-2071.json": {
+      "sha256": "3e60f3d685da61c8699c5c927ab0414c64679c44f3b884d6845505d332caa692",
+      "bytes": 16485
+    },
+    "employers/17-2071.json": {
+      "sha256": "ab459229343653371e487bd23ed5cd761a2f8a1779672e505bbbac474a4cd138",
+      "bytes": 130518
+    },
+    "pay/17-2072.json": {
+      "sha256": "6f6f6eb547976ccee1017408b775e8a315a5fc3b911eee02dd75de7f6c399ac3",
+      "bytes": 8692
+    },
+    "employers/17-2072.json": {
+      "sha256": "ff772812ca05d48183916a756bc693f3fc866223916b0dc124b465e1ebcaf91f",
+      "bytes": 62803
+    },
+    "pay/17-2081.json": {
+      "sha256": "6ea52a6f5e786266538333d4f313a95e4e0b95c0df4a43f9c866443637af8753",
+      "bytes": 7721
+    },
+    "employers/17-2081.json": {
+      "sha256": "90bc3ed5e2f8850efad9c22edb5dc36b859f82bf1560eafe80309afbe09f1845",
+      "bytes": 13447
+    },
+    "pay/17-2111.json": {
+      "sha256": "0390f43aa1dac08ae3a8d99b0660893234e01deaddc017efde4d1366c67d42e0",
+      "bytes": 4979
+    },
+    "employers/17-2111.json": {
+      "sha256": "91365f5051591d5f133d03d060d163c297dedc908ed0328617f9d20c9df94ca5",
+      "bytes": 4086
+    },
+    "pay/17-2112.json": {
+      "sha256": "7bd117d8e4d01c760004f3a1c2551f88c82a1fa9fbffe27f155a8a3c5a5ef8c1",
+      "bytes": 18152
+    },
+    "employers/17-2112.json": {
+      "sha256": "a889233b9ffc4ed042dff66b3264e31a9a49b3ac14ced00099711cc64b724aa1",
+      "bytes": 187495
+    },
+    "pay/17-2121.json": {
+      "sha256": "6510315c5d8b44ffbc016f429c2630b882b480ba1739c885f94cc6de7a612755",
+      "bytes": 917
+    },
+    "employers/17-2121.json": {
+      "sha256": "5447bc945338789f9dc415a8e6a3fb64ecc4fcbe51d56b0244c7970afd630dcd",
+      "bytes": 589
+    },
+    "pay/17-2131.json": {
+      "sha256": "af4d26df03a7482738b5734f3bc1da2fdab3ce8d53643dc0785d8514a68b3f2e",
+      "bytes": 4765
+    },
+    "employers/17-2131.json": {
+      "sha256": "b9ad600466ccda7c808549d96b681e7afe31f361fe790403b0dbde291008b928",
+      "bytes": 21499
+    },
+    "pay/17-2141.json": {
+      "sha256": "fbd88581b28e239cb12e6ddf94a5eb180e95fd8442d19f0958f1a2d3ed923eb0",
+      "bytes": 17871
+    },
+    "employers/17-2141.json": {
+      "sha256": "c801ee8b67bcc3bb31708624098dadbdfd5dd577f3ccc5a873ef4137a156f4ef",
+      "bytes": 180793
+    },
+    "pay/17-2151.json": {
+      "sha256": "5b7c65a14352d3ef03f92883e65cd08111460132a2bf5b35034502e240fa1329",
+      "bytes": 1319
+    },
+    "employers/17-2151.json": {
+      "sha256": "4b675470fee48a38c796e880467719e7494ff95fa3606dfaec5ad999bbf65a6d",
+      "bytes": 4675
+    },
+    "pay/17-2161.json": {
+      "sha256": "bf51175e5e025d716ac8aec1e53e6f9f9fbddabeab957591c87c325795f20ef5",
+      "bytes": 1513
+    },
+    "employers/17-2161.json": {
+      "sha256": "000ced90d56834bc51a9b20c06eb7f89ff46e91e2f379dec9f32abed65981275",
+      "bytes": 2035
+    },
+    "pay/17-2171.json": {
+      "sha256": "5f0132cd55f7621296d3711c238df7be40556548e66dff69c921940226ec2aee",
+      "bytes": 2028
+    },
+    "employers/17-2171.json": {
+      "sha256": "05601e93a797256b8a1bd9930ec52f57735d6c0441c656fa43f75c47532cd3f1",
+      "bytes": 1724
+    },
+    "pay/17-2199.json": {
+      "sha256": "35af1f7a4d827b50b0fc1167d8b2a10eb7c17b6b103656d14121ce2cbe6efae2",
+      "bytes": 12919
+    },
+    "employers/17-2199.json": {
+      "sha256": "3b31d460608bc3528a73b23724d8d224f232eeeb67a686c6530a9009a56dea17",
+      "bytes": 60761
+    },
+    "pay/11-9041.json": {
+      "sha256": "a937b7ea55ed2c111036b6c4366530bb9cd485ae1e2f6b17628b95bc57aa3818",
+      "bytes": 17843
+    },
+    "employers/11-9041.json": {
+      "sha256": "d40cf1d9a2f8ba646f6926ac6df7f5fa6ada6a428ccdbfdbe72fedc3fab5c6ad",
+      "bytes": 68081
+    },
+    "pay/17-3011.json": {
+      "sha256": "ffa78a3fc056a581524979440493845e1f01b270f372f7b957560ad50e3cabf4",
+      "bytes": 14015
+    },
+    "employers/17-3011.json": {
+      "sha256": "252160a068bca547bad02bba5273dbacf022793124cc613cddf02e9be0b309e9",
+      "bytes": 5887
+    },
+    "pay/17-3012.json": {
+      "sha256": "1cc6b5358ea04a8e64cc903c37cdf1013f369549c22c859ba63de0d21ed4175f",
+      "bytes": 4774
+    },
+    "pay/17-3013.json": {
+      "sha256": "b324a374b5e6992133164d97d5ddc254691a6e5a83d50158f4185872558b1960",
+      "bytes": 8937
+    },
+    "pay/17-3019.json": {
+      "sha256": "b3c498d216e58f315e3b5b3d7b5733f0e37cfb8d834135ae2d31f4f74084be76",
+      "bytes": 4180
+    },
+    "pay/17-3021.json": {
+      "sha256": "8df25fc1efd674f42d4fcc9e3d73bfea57a296c4f6220a82d5db7fd2763e10ac",
+      "bytes": 1776
+    },
+    "employers/17-3021.json": {
+      "sha256": "4ec0e5c8031ea0b588221f245ba78d120a683be5e403d29523213de0d4da2ec2",
+      "bytes": 568
+    },
+    "pay/17-3022.json": {
+      "sha256": "317fa963e074e3342ccd7c782facbec07ab9cbbc569d7d74ceb099bffbf29695",
+      "bytes": 12637
+    },
+    "employers/17-3022.json": {
+      "sha256": "faf77c68022bae4538a6b22bdee3371788597ee6ced4c469bb345a1cbdf1591b",
+      "bytes": 506
+    },
+    "pay/17-3023.json": {
+      "sha256": "2cff7daf64654c99dce7791d5c861e11ca2c646739313e29c36941468adce4a0",
+      "bytes": 12028
+    },
+    "employers/17-3023.json": {
+      "sha256": "23fd8484c664cea3b7f2ba3225dc5ad1cdcff8127ed1959ca987d6c42b761afc",
+      "bytes": 1328
+    },
+    "pay/17-3024.json": {
+      "sha256": "0d2eb4303e1e43d024e60f13d98d85b095dd3487b69a580223294a2dbf0e38e3",
+      "bytes": 3559
+    },
+    "pay/17-3025.json": {
+      "sha256": "a772f33629313e654256244abfc72ea5af9345138514667dfd2660770a4418e5",
+      "bytes": 3554
+    },
+    "pay/17-3026.json": {
+      "sha256": "8af326523bbc6b4579a2a3696a6494da8091bbd57dca0ae3723b69a9202f8b15",
+      "bytes": 10093
+    },
+    "employers/17-3026.json": {
+      "sha256": "40bf822317d1c256146888bac93009fbb7d56d448b414d97b76ef9551a21b3d8",
+      "bytes": 589
+    },
+    "pay/17-3027.json": {
+      "sha256": "8e0e0c66e43699b33d37f51eab1fbbd5a6bdf09ce4c25d0a1a64c0d4488f5024",
+      "bytes": 7148
+    },
+    "employers/17-3027.json": {
+      "sha256": "7ec07f52c793a5ce9c052c74175d5aa1f174b5098e7527c81c4d37104d615a49",
+      "bytes": 890
+    },
+    "pay/17-3028.json": {
+      "sha256": "3e42be38c23aa461b3f1602a40b625b83e73325a6d470064a9c29dd4c23d2018",
+      "bytes": 3767
+    },
+    "pay/17-3029.json": {
+      "sha256": "a298303eb80a7c42a7f31e630f5ebcdd168f041919c399afec24a9a6d7429b95",
+      "bytes": 9300
+    },
+    "employers/17-3029.json": {
+      "sha256": "3c253f1f7267f908c98aa834d5bb5fe19731329ba1a5d1799506eff123387162",
+      "bytes": 301
+    },
+    "pay/17-3031.json": {
+      "sha256": "69c68be98bb91da608658478de400d1b3f28eefb4ee4cba556b2deee3a903048",
+      "bytes": 10912
+    },
+    "pay/11-9021.json": {
+      "sha256": "8c90717eb4ee96c8a00a8a8c37c0f61d31b2f08ab27caef75ad9afc9a403ee39",
+      "bytes": 19894
+    },
+    "employers/11-9021.json": {
+      "sha256": "8727fc2bfcb58e4c6ecfbeb47b5c39a43a3842f82eb2b88a7808d739669e17e4",
+      "bytes": 42594
+    },
+    "pay/13-1051.json": {
+      "sha256": "e493fdd8c857b875bb09e9fcc462473c690cb3b68bc13c14728e0c1f4890d7a9",
+      "bytes": 19068
+    },
+    "employers/13-1051.json": {
+      "sha256": "6d4ceb121080b6a0ca37b33751c6270e5b782ee3997410249dab51b1d99b1976",
+      "bytes": 25139
+    },
+    "pay/47-1011.json": {
+      "sha256": "90f0e19df85b5c0b2c37f49086d8ffc65bbc885f8ef051cf74c9b2da1a7d6733",
+      "bytes": 19959
+    },
+    "employers/47-1011.json": {
+      "sha256": "7856f5a3977a56577bf60fa13d9e0a706ea268b5ecbba64ed99ea5da64604a1f",
+      "bytes": 287
+    },
+    "pay/47-4011.json": {
+      "sha256": "2227be38d44f08e726fd61a8309e77bd5869f80e038b8451b1c852a9387b0147",
+      "bytes": 16746
+    },
+    "pay/17-1022.json": {
+      "sha256": "2d9b1ea0a704f69a008357bf10a9cc1915a2be8d9649a1a6572f92f693891204",
+      "bytes": 10694
+    },
+    "employers/17-1022.json": {
+      "sha256": "be293b31f3de1de7cab24a7a249e8d6ad745b0b00886dcffdac10a632eea55d2",
+      "bytes": 1671
+    },
+    "pay/13-1082.json": {
+      "sha256": "984bc5ab30d254d209addefc0b0b1f02ea4fb99b02c8b52046e7b26de5d2e8a1",
+      "bytes": 20151
+    },
+    "employers/13-1082.json": {
+      "sha256": "c75025e9b34faa9052b2222b2ca55a43d00d454d720d576d82707f4a55dd80ad",
+      "bytes": 108679
+    },
+    "pay/17-1011.json": {
+      "sha256": "af422b81b838a02eeadcf5c489ead6ee1b7daf8575855193137b15a403b8053b",
+      "bytes": 11843
+    },
+    "employers/17-1011.json": {
+      "sha256": "9b2e3b67f380a3bbb7c86c2094c7acf45c5a1e94ab73c5da7cdd1bedf5e4407d",
+      "bytes": 40357
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { agingFactor, monthsSince } from "./math.js";
 const cache = new Map();
 async function get(path) {
   if (!cache.has(path)) cache.set(path, fetch(`data/${path}`).then((r) => {
-    if (!r.ok) throw new Error(`Could not load ${path}`); return r.json(); }));
+    if (!r.ok) throw new Error(`Could not load ${path}`); return r.json(); }).catch(e=>{cache.delete(path);throw e;}));
   return cache.get(path);
 }
 
@@ -29,8 +29,8 @@ export async function employers(code) {
   try {
     const e = await get(`employers/${code}.json`);
     if (!e._rows) e._rows = e.rows.map((r) => { const o = {}; e.cols.forEach((c, i) => (o[c] = r[i])); return o; });
-    return { period: e.period, rows: e._rows };
-  } catch { return { period: D.meta.lca_period, rows: [] }; }
+    return { period: e.period, rows: e._rows, available: true };
+  } catch { return { period: D.meta.lca_period, rows: [], available: false }; }
 }
 export function industriesFor(code) { return (D.industries[code] || []).slice().sort((a, b) => b.emp - a.emp); }
 export function industry(code, naics) { return (D.industries[code] || []).find((i) => i.naics === naics) || null; }

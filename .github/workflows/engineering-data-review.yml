@@ -1,0 +1,45 @@
+name: Engineering data refresh review
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 13 5 * *'
+permissions:
+  contents: read
+concurrency:
+  group: engineering-data-refresh-review
+  cancel-in-progress: false
+jobs:
+  stage-public-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ vars.EMI_WEBSITE_REF || 'website' }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install data-build dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Validate installed snapshot
+        run: python site/build/validate_data.py
+      - name: Stage federal source update (never publish)
+        env:
+          EMI_DATA_CONTACT: ${{ vars.EMI_DATA_CONTACT }}
+        run: python site/build/refresh_data.py --output "${RUNNER_TEMP}/engineering-data-review"
+      - name: Test staged snapshot in temporary site data
+        run: |
+          mv site/data "${RUNNER_TEMP}/engineering-data-prior"
+          cp -R "${RUNNER_TEMP}/engineering-data-review" site/data
+          node --test site/tests/*.test.mjs
+      - name: Upload staged data and audit for human review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engineering-data-review
+          path: ${{ runner.temp }}/engineering-data-review/
+          if-no-files-found: warn
+          retention-days: 14
