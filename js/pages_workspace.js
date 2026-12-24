@@ -6,23 +6,35 @@ import { intakePanel, funnelPanel, calibrationPanel, packagesPanel, economicsPan
 import { vaultControls } from "./workspace_vault_ui.js";
 import { executivePanel, performancePanel, developmentPanel } from "./workspace_dashboard.js";
 import { accountsPanel } from "./workspace_accounts.js";
+import { feasibilityPanel,tradeoffPanel,weeklyPanel,bottleneckPanel } from "./workspace_search_ops.js";
+import { offersPanel,shortlistPanel,opportunitiesPanel } from "./workspace_research_ops.js";
+import { workspaceTabs } from "./modes.js";
 import { consumeSearchProject } from "./workspace_handoff.js";
 import { h,field,btn,statusLine,selectControl,textControl,download,metric } from "./workspace_ui.js";
 
 let store=null, selectedTab="intake", storageOpen=null;
 const TABS=[
-  ["intake","Client intake",intakePanel],
-  ["funnel","Recruiting funnel",funnelPanel],
-  ["calibration","Historical calibration",calibrationPanel],
-  ["packages","Total rewards",packagesPanel],
-  ["economics","Contract economics",economicsPanel],
-  ["accounts","Employer pipeline",accountsPanel],
-  ["executive","Executive brief",executivePanel],
-  ["performance","Performance & goals",performancePanel],
-  ["development","Business development",developmentPanel]
+  ["intake","Client intake",intakePanel,"Plan the search"],
+  ["feasibility","Search feasibility",feasibilityPanel,"Plan the search"],
+  ["tradeoffs","Hiring trade-offs",tradeoffPanel,"Plan the search"],
+  ["packages","Total rewards",packagesPanel,"Plan the search"],
+  ["economics","Contract economics",economicsPanel,"Plan the search"],
+  ["funnel","Recruiting funnel",funnelPanel,"Execute & review"],
+  ["bottlenecks","Search bottlenecks",bottleneckPanel,"Execute & review"],
+  ["offers","Offer intelligence",offersPanel,"Execute & review"],
+  ["shortlist","Candidate shortlist",shortlistPanel,"Execute & review"],
+  ["calibration","Historical calibration",calibrationPanel,"Execute & review"],
+  ["performance","Performance & goals",performancePanel,"Execute & review"],
+  ["weekly","Weekly client report",weeklyPanel,"Client deliverables"],
+  ["executive","Executive brief",executivePanel,"Client deliverables"],
+  ["accounts","Employer pipeline",accountsPanel,"Business development"],
+  ["development","Business development",developmentPanel,"Business development"],
+  ["opportunities","Opportunity intelligence",opportunitiesPanel,"Business development"]
 ];
 
-export function workspace(app,params){
+export function workspace(app,params,{mode="all"}={}){
+  const visibleTabs=workspaceTabs(mode,TABS);
+  const defaultTab=mode==="business"?"development":"intake";
   if(!store){
     store=createWorkspaceStore();
     // Tab-only projects vanish on reload or close, so ask the browser to confirm first.
@@ -30,7 +42,7 @@ export function workspace(app,params){
   }
   const surface=h("div",{class:"wrap ws-workspace"}),header=h("div",{class:"ws-header"}),panel=h("div",{class:"ws-panel"});
   const feedback=statusLine();
-  const staged=consumeSearchProject(params);
+  const staged=mode==="business"?null:consumeSearchProject(params);
   if(staged){
     try{
       const project=createProject(staged.market,"Search "+(store.state.projects.length+1));
@@ -55,7 +67,7 @@ export function workspace(app,params){
       metric("Hiring market",areaOf(p.market.area)?.short||p.market.area),
       metric("Recorded cohorts",String(p.cohorts.length)),metric("Employer accounts",String(p.accounts.length)));
   }
-  const ctx={store,isActive:id=>store.active?.id===id,openProject(id,tab){store.activate(id);selectedTab=tab;draw();},touch(p){
+  const ctx={store,isActive:id=>store.active?.id===id,openProject(id,tab,message){store.activate(id);selectedTab=tab;if(message)msg(message);draw();},touch(p){
     store.touch(p);if(store.active?.id===p.id)updateOverview(p);reflect();
   }};
   function guarded(action){try{action();}catch(e){msg(e.message);reflect();}}
@@ -71,11 +83,15 @@ export function workspace(app,params){
     // Shared market navigation gets the public occupational context only. Private range,
     // intake, targets and record IDs must never enter a project workspace URL or global links.
     syncNav({...p.market,lo:undefined,hi:undefined});
-    const tab=TABS.find(([id])=>id===selectedTab)||TABS[0];
-    const tabs=h("div",{class:"ws-tabs",role:"group","aria-label":"Project tools"},TABS.map(([id,label])=>h("button",{
+    const tab=visibleTabs.find(([id])=>id===selectedTab)||visibleTabs.find(([id])=>id===defaultTab)||visibleTabs[0];
+    selectedTab=tab[0];
+    const groups=[...new Set(visibleTabs.map(t=>t[3]))];
+    const tabs=h("div",{class:"ws-tab-groups","aria-label":"Project tools"},groups.map(group=>h("div",{class:"ws-tool-group",role:"group","aria-label":group},
+      h("span",{class:"ws-tool-group-label"},group),
+      h("div",{class:"ws-tabs"},visibleTabs.filter(t=>t[3]===group).map(([id,label])=>h("button",{
       type:"button",class:"ws-tab "+(id===tab[0]?"on":""),"aria-pressed":id===tab[0]?"true":"false",
       onclick:()=>{selectedTab=id;drawPanel();}
-    },label)));
+    },label))))));
     panel.append(tabs,tab[2](p,ctx));
   }
   function storageControls(){
@@ -119,11 +135,11 @@ export function workspace(app,params){
         h("p",{class:"note"},state.projects.length+" / "+MAX_PROJECTS+" projects · linked market: "+(areaOf(params.area)?.short||"United States"))):null,
       !store.enabled&&store.state.projects.length?h("p",{class:"note ws-unsaved"},"Not saved yet: closing this tab loses your projects. Open the panel below to save or back up."):null,
       storageControls(),vaultControls(store,{onRestore(message){selectedTab="intake";msg(message);draw();}}),feedback),
-      p?h("div",{class:"card ws-project-summary"},selectedTitle,overview,h("div",{class:"btn-row"},btn("Open executive brief",()=>{selectedTab="executive";drawPanel();},"btn"),btn("Review follow-up queue",()=>{selectedTab="development";drawPanel();}))):nullAsNode());
+      p?h("div",{class:"card ws-project-summary"},selectedTitle,overview,h("div",{class:"btn-row"},mode!=="business"?btn("Open executive brief",()=>{selectedTab="executive";drawPanel();},"btn"):null,mode!=="search"?btn("Review follow-up queue",()=>{selectedTab="development";drawPanel();},mode==="business"?"btn":"btn ghost"):null,mode==="search"?btn("Assess search feasibility",()=>{selectedTab="feasibility";drawPanel();}):null,mode==="business"?btn("Review opportunities",()=>{selectedTab="opportunities";drawPanel();}):null)):nullAsNode());
     if(p)updateOverview(p);reflect();drawPanel();
   }
-  app.append(h("section",{class:"page-head"},h("div",{class:"wrap"},h("h1",{},"Consultant workspace"),
-    h("p",{},"Manage real search projects, intake, recruiting outcomes, pay packages, contract economics and employer research with no external service by default. Optional encrypted remote sync requires your approved server."))),
+  app.append(h("section",{class:"page-head"},h("div",{class:"wrap"},h("h1",{},mode==="search"?"Search Management":mode==="business"?"Business Development":"Consultant workspace"),
+    h("p",{},mode==="search"?"Plan the search, track recruiting outcomes and turn recorded evidence into client-ready decisions.":mode==="business"?"Manage employer accounts, sourced opportunity signals and follow-up across your search projects.":"Manage real search projects, intake, recruiting outcomes, pay packages, contract economics and employer research with no external service by default. Optional encrypted remote sync requires your approved server."))),
     surface);
   surface.append(header,panel);draw();
 }

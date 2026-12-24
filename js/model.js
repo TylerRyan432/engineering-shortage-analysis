@@ -44,7 +44,7 @@ export function carry(params, keys = SHARED_KEYS) {
   return new URLSearchParams(out).toString();
 }
 export function pageLink(page, p, { includeBand = true } = {}) {
-  const keys = [...SHARED_KEYS, ...(PAGE_KEYS[page] || [])].filter((key) => (includeBand && page !== "workspace") || !["lo", "hi"].includes(key));
+  const keys = [...SHARED_KEYS, ...(PAGE_KEYS[page] || [])].filter((key) => (includeBand && !["workspace","search","business"].includes(page)) || !["lo", "hi"].includes(key));
   const q = carry(p, keys);
   return `#/${page}${q ? "?" + q : ""}`;
 }
@@ -55,7 +55,7 @@ export function syncNav(params) {
 }
 export function readHash(hash = location.hash) {
   const [path, q] = hash.replace(/^#\/?/, "").split("?");
-  const page = ["price","offer","locations","strategy","workspace","report","about"].includes(path) ? path : "";
+  const page = ["market","search","business","price","offer","locations","strategy","workspace","report","about"].includes(path) ? path : "";
   const raw = Object.fromEntries(new URLSearchParams(q || ""));
   const normalized = normalizeParams(raw);
   const key = contextKey(page, normalized);
@@ -70,7 +70,7 @@ export function writeParams(page, params) {
   const key = contextKey(page, p);
   privateState.set(key, Object.fromEntries((PRIVATE_KEYS[page] || []).filter((x) => present(p[x])).map((x) => [x, p[x]])));
   history.replaceState(null, "", pageLink(page, p));
-  syncNav(p);
+  syncNav(["workspace","search","business"].includes(page)?{...p,lo:undefined,hi:undefined}:p);
 }
 export function clearPrivate(page, params) {
   privateState.delete(contextKey(page, params));

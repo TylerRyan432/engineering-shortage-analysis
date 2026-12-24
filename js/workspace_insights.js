@@ -125,6 +125,6 @@ export async function clientAssessment(project){
     source:"BLS OEWS May "+D.meta.year+" · "+(m.ag.basis==="published"?"Published wage basis":m.ag.desc)+" · https://www.bls.gov/oes/tables.htm"};
 }
 export function assessmentText(a){
-  return [a.brand,"SEARCH MARKET BRIEF",a.title+" | "+a.location,a.asOf,a.preparedFor?"Prepared for: "+a.preparedFor:"",a.preparedBy?"Prepared by: "+a.preparedBy:"","",a.headline,a.assessment,"",
-    ...a.rows.map(([k,v])=>k+": "+v),"","DECISIONS TO CONFIRM",...a.decisions.map(x=>"• "+x),"",a.basis,"Source: "+a.source,...a.notes].join("\n");
+  return [a.brand,(a.reportTitle||"Search market brief").toUpperCase(),a.title+" | "+a.location,a.asOf,a.preparedFor?"Prepared for: "+a.preparedFor:"",a.preparedBy?"Prepared by: "+a.preparedBy:"","",a.headline,a.assessment,"",
+    ...a.rows.map(([k,v])=>k+": "+v),"",(a.decisionTitle||"Decisions to confirm").toUpperCase(),...a.decisions.map(x=>"• "+x),"",a.basis,...(a.source?["Source: "+a.source]:[]),...a.notes].join("\n");
 }
