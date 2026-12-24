@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering Market Intelligence</title>
+<meta name="description" content="Pay benchmarks for engineering, technician and construction roles across U.S. metro areas, from public BLS and Department of Labor data.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2310243B'/><path d='M7 22 L13 14 L18 18 L25 9' stroke='%2360A5FA' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#app">Skip to content</a>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#10243B"/><path d="M7 22 L13 14 L18 18 L25 9" stroke="#60A5FA" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Engineering Market Intelligence</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#/price" data-nav="price">Price a role</a>
+      <a href="#/offer" data-nav="offer">Check an offer</a>
+      <a href="#/locations" data-nav="locations">Compare locations</a>
+      <a href="#/report" data-nav="report">Client report</a>
+      <a href="#/about" data-nav="about">Methodology</a>
+    </nav>
+  </div>
+</header>
+<main id="app" tabindex="-1"><div class="wrap loading">Loading market data…</div></main>
+<footer class="footer">
+  <div class="wrap">
+    <p>Built from public data: U.S. Bureau of Labor Statistics Occupational Employment and Wage Statistics, U.S. Department of Labor visa wage filings (LCA), U.S. Census Bureau and Bureau of Economic Analysis. Estimates describe the market; they are not offers, guarantees or predictions of hiring outcomes.</p>
+    <p><a href="#/about">Methodology and sources</a></p>
+  </div>
+</footer>
+<script src="vendor/d3.min.js" defer></script>
+<script src="vendor/topojson-client.min.js" defer></script>
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
