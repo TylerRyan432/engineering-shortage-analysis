@@ -1,0 +1,223 @@
+// Home, Price a role, Check an offer.
+import { D, employers } from "./data.js";
+import { LEVELS, bandCoverage, payAt, percentileOf, positioning, tone, payOptions, ordinal, money, k, round, reachText, pctLabel } from "./math.js";
+import { h, field, numberInput, num, kpis, table, payChart, pill, combo } from "./ui.js";
+import { roleSetup, model, modelNotes, basisLine, writeParams, carry, DEFAULT } from "./model.js";
+
+const ICONS = {
+  price: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+  offer: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>',
+  locations: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>',
+  report: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
+};
+export const scenarioCards = () => [
+  ["price", "Price a role", "What should we pay? Market pay by experience level, where a proposed range lands, and what it would take to compete."],
+  ["offer", "Check an offer", "Is this offer or counteroffer competitive? Where it ranks, the raise it gives the candidate, and what to move to."],
+  ["locations", "Compare locations", "Where the talent is, what it costs in each metro, and relocation and remote pay comparisons on a map."],
+  ["report", "Client report", "A decision brief for the hiring manager and HR: bottom line, pay options, competitors and next steps, as a PDF."],
+].map(([id, t, d]) => h("a", { class: "card scenario", href: `#/${id}` }, h("div", { class: "icon", html: ICONS[id] }), h("h3", {}, t), h("p", { class: "muted" }, d), h("span", { class: "go" }, "Start →")));
+
+export function home(app) {
+  const m = D.meta;
+  const fams = m.families.map((f) => `${m.occupations.filter((o) => o.family === f).length} ${f.toLowerCase()}`);
+  let role = "t:Mechanical engineer", where = "99";
+  const roleItems = m.titles.map((t) => ({ value: "t:" + t.title, label: t.title, group: "Common job titles" }))
+    .concat(m.occupations.map((o) => ({ value: "o:" + o.code, label: o.name, group: o.family })));
+  const go = () => {
+    const p = { area: where };
+    if (role.startsWith("t:")) { const t = m.titles.find((x) => x.title === role.slice(2)); Object.assign(p, { title: t.title, occ: t.occ, cmp: t.compare || "" }); }
+    else p.occ = role.slice(2);
+    location.hash = "#/price?" + new URLSearchParams(Object.entries(p).filter(([, v]) => v)).toString();
+  };
+  const totalFilings = m.occupations.reduce((s, o) => s + (o.filings || 0), 0);
+  const indCells = Object.values(D.industries).reduce((s, v) => s + v.length, 0);
+  app.append(
+    h("section", { class: "hero" }, h("div", { class: "wrap" },
+      h("span", { class: "eyebrow" }, "Engineering & construction pay intelligence"),
+      h("h1", {}, "Know what engineering talent costs, anywhere in the U.S."),
+      h("p", { class: "lead" }, `Market pay for ${m.occupations.length} engineering, technician and construction roles across ${D.areas.length - 1} metro areas, adjusted for industry and aged to today. Built from public federal data, so every number can be traced to its source.`),
+      h("div", { class: "quick" },
+        field("Job title", combo({ items: roleItems, value: role, onPick: (v) => (role = v) })),
+        field("Location", combo({ items: D.areas.map((a) => ({ value: a.id, label: a.id === "99" ? "United States (national)" : a.short, keys: a.name })), value: where, onPick: (v) => (where = v) })),
+        h("button", { class: "btn", onclick: go }, "See market pay")))),
+    h("section", { class: "section" }, h("div", { class: "wrap" },
+      h("h2", {}, "What do you need to do?"), h("p", { class: "muted" }, "Pick a starting point. Each one carries your role and location to the others."),
+      h("div", { class: "grid cols-4" }, scenarioCards()))),
+    h("section", { class: "section", style: { paddingTop: 0 } }, h("div", { class: "wrap" },
+      h("div", { class: "card stats" },
+        h("div", { class: "stat" }, h("b", {}, m.occupations.length), h("span", {}, fams.join(", "))),
+        h("div", { class: "stat" }, h("b", {}, (D.areas.length - 1).toLocaleString()), h("span", {}, "metro areas with location, distance and price level")),
+        h("div", { class: "stat" }, h("b", {}, indCells.toLocaleString()), h("span", {}, "occupation-by-industry pay benchmarks")),
+        h("div", { class: "stat" }, h("b", {}, totalFilings.toLocaleString()), h("span", {}, `employer wage filings (${m.lca_period.split(",")[0]})`))))),
+    h("section", { class: "section", style: { paddingTop: 0 } }, h("div", { class: "wrap" },
+      h("h2", {}, "How it works"),
+      h("div", { class: "grid cols-3 steps" },
+        h("div", { class: "card" }, h("h3", {}, "Pick the role and place"), h("p", { class: "muted" }, "Search a job title or occupation, a metro area and, if it matters, the industry. Titles map to the BLS occupation that best matches the duties.")),
+        h("div", { class: "card" }, h("h3", {}, "See where pay lands"), h("p", { class: "muted" }, "Market percentiles aged to today, typical pay by experience level, and where any range or offer ranks against them.")),
+        h("div", { class: "card" }, h("h3", {}, "Decide and share"), h("p", { class: "muted" }, "Pay options with what each one buys, competing employers, talent supply and a client-ready PDF."))))));
+}
+
+function pageHead(title, sub) { return h("section", { class: "page-head" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", {}, sub))); }
+export function nextSteps(params, here) {
+  const opts = [["price", "Price this role"], ["offer", "Check an offer"], ["locations", "Compare locations"], ["report", "Build a client report"]].filter(([id]) => id !== here);
+  return h("div", { class: "card" }, h("h3", {}, "Keep going with this role"),
+    h("div", { class: "next" }, opts.map(([id, t]) => h("a", { class: "btn ghost", href: `#/${id}?${carry(params)}` }, t + " →"))));
+}
+
+// a page = head + setup card + results that refresh on change
+export function scaffold(app, { id, title, sub, params, extra, render, levelLabel }) {
+  const results = h("div", { class: "wrap results" });
+  let timer;
+  const refresh = () => { clearTimeout(timer); timer = setTimeout(async () => {
+    writeParams(id, params);
+    try { const out = await render(); results.replaceChildren(...[].concat(out)); }
+    catch (e) { console.error(e); results.replaceChildren(h("div", { class: "callout warn" }, "Something went wrong loading this view: " + e.message)); }
+  }, 120); };
+  const onChange = (patch) => { Object.assign(params, patch); refresh(); };
+  const setup = h("section", { class: "wrap" }, h("div", { class: "card setup" }, h("h2", {}, "The role"),
+    roleSetup(params, onChange, { levelLabel }), extra ? extra(onChange) : null));
+  app.append(pageHead(title, sub), setup, results);
+  refresh();
+  return { refresh, onChange };
+}
+
+function levelTable(m) {
+  const rows = ["entry", "intermediate", "senior", "lead"].map((key) => {
+    const L = LEVELS[key]; const [a, b] = L.band.map((p) => payAt(p, m.row, m.factor));
+    return [h("span", {}, L.label), `${ordinal(L.band[0])}–${ordinal(L.band[1])}`, `${k(a)} – ${k(b)}`, key];
+  });
+  return table(["Experience level", "Market percentiles", "Typical base pay today"], rows.map((r) => r.slice(0, 3)),
+    { numCols: [2], hlRow: (r) => rows.find((x) => x[0] === r[0])[3] === (m.lvlKey || "") });
+}
+
+async function employerCard(m, { limit = 6, title = "Employers filing wages for this occupation" } = {}) {
+  const e = await employers(m.code);
+  let rows = e.rows.filter((r) => r.area === m.a.id && !r.staffing);
+  let scope = m.a.id === "99" ? "nationwide" : `in ${m.a.short}`;
+  if (rows.length < 3 && m.a.id !== "99") { rows = e.rows.filter((r) => r.area === "99" && !r.staffing); scope = "nationwide (few local filings)"; }
+  rows = rows.sort((a, b) => b.filings - a.filings).slice(0, limit);
+  if (!rows.length) return h("div", { class: "card" }, h("h3", {}, title), h("p", { class: "muted" }, `No visa wage filings for ${m.o.name.toLowerCase()} in ${e.period}. Common for roles that need U.S. citizenship or rarely sponsor visas.`));
+  return h("div", { class: "card" }, h("h3", {}, title),
+    h("p", { class: "note" }, `U.S. Department of Labor visa wage filings ${scope}, ${e.period}. Wage commitments by employers (titles and levels vary), not job postings. Staffing firms excluded.`),
+    table(["Employer", "Filings", "Median filed wage", "Most common title"], rows.map((r) => [r.employer, r.filings, money(r.median), r.title]), { numCols: [1, 2] }));
+}
+
+function supplyText(m) {
+  const emp = m.row.emp, lq = m.row.lq;
+  if (m.a.id === "99") return `About ${emp.toLocaleString()} people work as ${m.o.name.toLowerCase()} in the U.S.`;
+  const conc = lq == null ? "" : lq >= 1.2 ? `, ${lq.toFixed(1)}× the national concentration` : lq <= 0.8 ? `, a lower concentration than average (${lq.toFixed(1)}×)` : ", close to the national average concentration";
+  return `About ${emp ? emp.toLocaleString() : "an unpublished number of"} people work as ${m.o.name.toLowerCase()} in the ${m.a.short} area${conc}.`;
+}
+
+export function price(app, params) {
+  let loIn, hiIn;
+  scaffold(app, {
+    id: "price", title: "Price a role", params,
+    sub: "What the market pays for this role today, by experience level. Add a proposed range to see where it lands and what each pay choice would reach.",
+    extra: (onChange) => {
+      loIn = numberInput(params.lo, { placeholder: "e.g. 110000" }); hiIn = numberInput(params.hi, { placeholder: "e.g. 140000" });
+      const upd = () => onChange({ lo: num(loIn) || "", hi: num(hiIn) || "" });
+      loIn.addEventListener("change", upd); hiIn.addEventListener("change", upd);
+      return h("details", { class: "more", open: params.lo || params.hi ? true : null }, h("summary", {}, "Have a proposed pay range? Add it"),
+        h("div", { class: "fields" }, field("Range from ($)", loIn), field("to ($)", hiIn)));
+    },
+    render: async () => {
+      const m = await model(params); m.lvlKey = params.lvl;
+      const out = [...modelNotes(m)];
+      const L = m.lvl.band ? m.lvl : LEVELS.senior;
+      const [a, b] = L.band.map((p) => payAt(p, m.row, m.factor));
+      const lo = +params.lo || 0, hi = +params.hi || 0, hasBand = lo > 0 || hi > 0;
+      out.push(h("div", { class: "card answer" },
+        h("div", { class: "kicker" }, `${m.title} · ${m.a.id === "99" ? "United States" : m.a.short}${m.ind ? " · " + m.ind.name : ""}`),
+        h("div", { class: "big" }, `${k(round(a))} – ${k(round(b))}`),
+        h("p", {}, `${m.lvl.band ? "Typical" : "Typical senior (6–10 year)"} base pay ${m.lvl.band ? `for ${L.label.toLowerCase()} ` : ""}today: the ${ordinal(L.band[0])} to ${ordinal(L.band[1])} percentile of the market. The median is ${money(round(m.median))}.`)));
+      out.push(kpis([["Market median today", k(m.median), `BLS published ${k(m.row.p50)} (May ${D.meta.year})`],
+        ["Middle half of the market", `${k(m.row.p25 * m.factor)} – ${k(m.row.p75 * m.factor)}`, "25th to 75th percentile"],
+        ["People in this role", m.row.emp ? m.row.emp.toLocaleString() : "n/a", m.a.id === "99" ? "Nationwide" : `In the ${m.a.short} area`],
+        ["Top 10% earn", `${k(m.row.p90 * m.factor)}+`, "90th percentile"]]));
+      const band = hasBand ? [Math.min(lo || hi, hi || lo), Math.max(lo, hi)] : null;
+      out.push(h("div", { class: "card" }, h("h3", {}, "Where pay sits in this market"), payChart(m.row, m.factor, { band, level: m.levelRange }),
+        h("p", { class: "note", style: { marginTop: "10px" } }, basisLine(m))));
+      if (band) {
+        const cov = bandCoverage(band[0], band[1], m.row, m.factor);
+        const pos = positioning(percentileOf((band[0] + band[1]) / 2, m.row, m.factor));
+        const opts = payOptions(m.row, m.factor, band[0], band[1]);
+        out.push(h("div", { class: "card" }, h("h3", {}, "Your proposed range"),
+          h("p", {}, `${band[0] === band[1] ? money(band[0]) : money(band[0]) + "–" + money(band[1])} ${cov.span} for ${m.o.name.toLowerCase()} ${m.place}. `, pill(pos, tone(pos))),
+          h("p", { class: "muted" }, `That ceiling ${reachText(cov.hi.pct, cov.hi.phrase).replace(/^./, (c) => c.toLowerCase()).replace("; ", ", ")}.`),
+          table(["Option", "Base pay", "Ceiling reaches", "What that ceiling typically buys"],
+            opts.map((o) => [o.option, o.lo === o.hi ? money(o.hi) : `${money(o.lo)}–${money(o.hi)}`, o.phrase.replace("at the ", ""), o.reach]))));
+      }
+      out.push(h("div", { class: "card" }, h("h3", {}, "Pay by experience level"), levelTable(m),
+        h("p", { class: "note" }, "Experience levels follow a rule of thumb (entry ≈ 10th–25th percentile, intermediate 25th–50th, senior 50th–75th, lead 75th–90th). Actual pay also depends on skills, industry and timing.")));
+      const side = [h("div", { class: "card" }, h("h3", {}, "Talent supply"), h("p", {}, supplyText(m)),
+        h("p", { class: "note" }, "Most of these people are employed. The pool a search can reach is the share open to a move."),
+        h("a", { href: `#/locations?${carry(params)}` }, "See where else this talent is →"))];
+      if (m.cmp) side.push(h("div", { class: "card" }, h("h3", {}, `Compared with ${m.cmp.occ.name.toLowerCase()}`),
+        h("p", {}, `Candidates from ${m.cmp.occ.name.toLowerCase().replace(/ engineers$/, " engineering")} roles ${m.place} earn a median of about ${money(round(m.cmp.median))}, ${m.cmp.median > m.median ? `${Math.round((m.cmp.median / m.median - 1) * 100)}% more` : `${Math.round((1 - m.cmp.median / m.median) * 100)}% less`} than ${m.o.name.toLowerCase()}.`),
+        h("p", { class: "note" }, "Job titles often straddle two BLS occupations; BLS classifies by duties, not title.")));
+      if (m.ind) side.push(h("div", { class: "card" }, h("h3", {}, "Industry effect"),
+        h("p", {}, `Nationally, ${m.o.name.toLowerCase()} in ${m.ind.name.toLowerCase()} earn a median of ${money(m.ind.median)}, ${Math.abs(Math.round((m.prem - 1) * 100))}% ${m.prem >= 1 ? "above" : "below"} the all-industry median. The figures above apply that difference to local pay (a modeled adjustment).`)));
+      out.push(h("div", { class: "grid cols-2" }, side));
+      out.push(await employerCard(m));
+      out.push(nextSteps(params, "price"));
+      return out;
+    },
+  });
+}
+
+export function offer(app, params) {
+  const ins = {};
+  scaffold(app, {
+    id: "offer", title: "Check an offer", params,
+    sub: "Where an offer or counteroffer ranks in today's market, the raise it gives the candidate, and what it would take to be more competitive.",
+    extra: (onChange) => {
+      ins.offer = numberInput(params.offer, { placeholder: "e.g. 135000" });
+      ins.bonus = numberInput(params.bonus, { placeholder: "e.g. 10", step: 0.5 });
+      ins.cur = numberInput(params.cur, { placeholder: "optional" });
+      ins.exp = numberInput(params.exp, { placeholder: "optional" });
+      const upd = () => onChange({ offer: num(ins.offer) || "", bonus: num(ins.bonus) || "", cur: num(ins.cur) || "", exp: num(ins.exp) || "" });
+      Object.values(ins).forEach((i) => i.addEventListener("change", upd));
+      return h("div", { class: "fields", style: { marginTop: "14px" } }, field("Base salary offered ($)", ins.offer), field("Target bonus (% of base)", ins.bonus, { hint: "(optional)" }),
+        field("Candidate's current base ($)", ins.cur, { hint: "(optional)" }), field("Candidate's expectation ($)", ins.exp, { hint: "(optional)" }));
+    },
+    render: async () => {
+      const m = await model(params);
+      const out = [...modelNotes(m)];
+      const offer = +params.offer || 0;
+      if (!offer) {
+        out.push(h("div", { class: "callout" }, "Enter the base salary offered to see where it ranks."));
+        out.push(h("div", { class: "card" }, h("h3", {}, "Market pay for this role today"), payChart(m.row, m.factor, { level: m.levelRange }), h("p", { class: "note" }, basisLine(m))));
+        return out;
+      }
+      const r = percentileOf(offer, m.row, m.factor), pos = positioning(r);
+      const bonus = +params.bonus || 0, cur = +params.cur || 0, exp = +params.exp || 0;
+      out.push(h("div", { class: "card answer" }, h("div", { class: "kicker" }, `${m.title} · ${m.a.id === "99" ? "United States" : m.a.short}`),
+        h("div", { class: "big" }, `${money(offer)} lands ${r.phrase}`),
+        h("p", {}, `${pos}. The market median for ${m.o.name.toLowerCase()} ${m.place} is about ${money(round(m.median))} today.`)));
+      const lvTxt = m.lvl.band ? (() => { const [a, b] = m.levelRange; return offer < a ? `Below typical ${m.lvl.short.toLowerCase()} pay (${k(a)}–${k(b)})` : offer > b ? `Above typical ${m.lvl.short.toLowerCase()} pay (${k(a)}–${k(b)})` : `Within typical ${m.lvl.short.toLowerCase()} pay (${k(a)}–${k(b)})`; })() : "Choose a level to compare";
+      out.push(kpis([["Offer percentile", pctLabel(r), "Of local market pay"], ["Versus median", `${offer >= m.median ? "+" : "−"}${Math.abs(Math.round((offer / m.median - 1) * 100))}%`, money(round(m.median))],
+        ["Raise for the candidate", cur ? `${offer >= cur ? "+" : "−"}${Math.abs(Math.round((offer / cur - 1) * 100))}%` : "—", cur ? `From ${money(cur)}` : "Add current pay"],
+        ["Target total cash", bonus ? k(offer * (1 + bonus / 100)) : k(offer), bonus ? `Base + ${bonus}% bonus` : "Base only"]]));
+      const markers = [{ value: offer, label: "Offer", color: "#2563EB" }];
+      if (cur) markers.push({ value: cur, label: "Current", color: "#5B6B80" });
+      if (exp) markers.push({ value: exp, label: "Expects", color: "#B45309" });
+      out.push(h("div", { class: "card" }, h("h3", {}, "Where the offer sits"), payChart(m.row, m.factor, { markers, level: m.levelRange }), h("p", { class: "note", style: { marginTop: "10px" } }, basisLine(m))));
+      const pts = [];
+      pts.push(h("li", {}, `Experience fit: ${lvTxt}.`));
+      if (cur) { const raise = offer / cur - 1;
+        pts.push(h("li", {}, raise < 0.08 ? `A ${Math.round(raise * 100)}% raise is light for a move: employed candidates usually look for 10–20% to change jobs (rule of thumb). ${money(round(cur * 1.1, 500))}–${money(round(cur * 1.2, 500))} would sit in that range.`
+          : raise <= 0.2 ? `A ${Math.round(raise * 100)}% raise is in the 10–20% range that usually moves an employed candidate (rule of thumb).`
+          : `A ${Math.round(raise * 100)}% raise is above the usual 10–20% for a move, which should be persuasive.`)); }
+      if (exp) pts.push(h("li", {}, exp > offer ? `The candidate expects ${money(exp)}, ${money(exp - offer)} above the offer. That expectation sits ${percentileOf(exp, m.row, m.factor).phrase}.` : `The offer meets the candidate's expectation of ${money(exp)}.`));
+      if (bonus) pts.push(h("li", {}, `The ${bonus}% target bonus brings target total cash to about ${money(round(offer * (1 + bonus / 100), 500))}. BLS pay excludes annual bonuses, so mention it when comparing with other offers.`));
+      out.push(h("div", { class: "card" }, h("h3", {}, "What this means"), h("ul", { class: "list-clean" }, pts)));
+      const targets = [[40, "Near-market floor"], [50, "Market median"], [60, "Upper near-market"], [75, "75th percentile"]]
+        .map(([p, l]) => [l, ordinal(p), payAt(p, m.row, m.factor)]).filter((x) => x[2] && x[2] > offer);
+      if (targets.length) out.push(h("div", { class: "card" }, h("h3", {}, "To be more competitive"),
+        table(["Target", "Percentile", "Base pay", "Increase"], targets.map(([l, p, v]) => [l, p, money(round(v, 500)), "+" + money(round(v - offer, 500))]), { numCols: [2, 3] })));
+      out.push(nextSteps(params, "offer"));
+      return out;
+    },
+  });
+}
