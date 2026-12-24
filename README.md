@@ -28,3 +28,6 @@ Shared data lives in `data/`: `data/raw/` holds downloads (not tracked) and `dat
 
 ## Data sources
 BLS Occupational Employment and Wage Statistics · DOL OFLC LCA disclosure data · Indeed Hiring Lab (CC BY 4.0) · NCES IPEDS · FRED CPI-U · Census ACS · NCEES
+
+## Static website — review upgrades
+The static Engineering Market Intelligence site in `site/` supports three modes: Market Intelligence, Search Management and Business Development. See [Sprint 5 search operations and safe installation notes](SEARCH_OPERATIONS_UPGRADE_NOTES.md) for tools, backup compatibility, limitations, tests and deployment instructions. It is a review copy until published through the existing GitHub Pages workflow.

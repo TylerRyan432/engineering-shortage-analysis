@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const base=process.env.BASE_URL||"http://127.0.0.1:8000/";
 const url=new URL("#/strategy?occ=17-2011&area=31080&lvl=intermediate&lo=105000&hi=140000&basis=published",base).href;
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});
 try {
   for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     const page=await browser.newPage({viewport,acceptDownloads:true});

@@ -4,6 +4,7 @@ import { normalizeParams, SHARED_KEYS } from "./model.js";
 import { FUNNEL, EMPLOYMENT, WORK, ACCOUNT_STATUS, PRIORITY, PACKAGE_FIELDS, ECON_FIELDS, optionalNumber,
   integerCount, isoDate, localToday, defaultPackages, defaultEconomics, validateCohortDraft } from "./workspace_calc.js";
 
+import { defaultOps, sanitizeOps } from "./workspace_ops.js";
 import { reportSettings, planSettings } from "./workspace_insights.js";
 
 export const STORAGE_KEY="emi.consultant-workspace.v1";
@@ -122,7 +123,7 @@ function sanitizeAccount(raw){
 export function createProject(market={},label="New search",id=newId()) {
   const today=localToday();
   return {id,label:cleanText(label,100).trim()||"New search",status:"Active",created:today,updated:today,
-    market:marketContext(market),intake:defaultIntake(),cohorts:[],packages:defaultPackages(),economics:defaultEconomics(),accounts:[],clientReport:reportSettings(),activityPlan:planSettings()};
+    market:marketContext(market),intake:defaultIntake(),cohorts:[],packages:defaultPackages(),economics:defaultEconomics(),accounts:[],clientReport:reportSettings(),activityPlan:planSettings(),ops:defaultOps()};
 }
 
 export function duplicateProject(project,id=newId()) {
@@ -137,7 +138,7 @@ function sanitizeProject(raw){
   const id=cleanId(raw.id);assert(id,"A project has an invalid identifier.");
   const project={id,label:cleanText(raw.label,100).trim()||"Untitled search",
     status:enumV(raw.status,PROJECT_STATUS),created:dateOrEmpty(raw.created)||localToday(),updated:dateOrEmpty(raw.updated)||localToday(),
-    market:marketContext(raw.market,true),intake:sanitizeIntake(raw.intake),cohorts:[],packages:[],economics:sanitizeEconomics(raw.economics),accounts:[],clientReport:reportSettings(raw.clientReport),activityPlan:planSettings(raw.activityPlan)};
+    market:marketContext(raw.market,true),intake:sanitizeIntake(raw.intake),cohorts:[],packages:[],economics:sanitizeEconomics(raw.economics),accounts:[],clientReport:reportSettings(raw.clientReport),activityPlan:planSettings(raw.activityPlan),ops:sanitizeOps(raw.ops)};
   assert(Array.isArray(raw.cohorts)&&raw.cohorts.length<=MAX_COHORTS,"A project has too many or invalid recruiting cohorts.");
   assert(Array.isArray(raw.accounts)&&raw.accounts.length<=MAX_ACCOUNTS,"A project has too many or invalid employer accounts.");
   assert(Array.isArray(raw.packages)&&raw.packages.length===3,"A project must contain exactly three package scenarios.");

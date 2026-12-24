@@ -1,4 +1,5 @@
 // Home, Price a role, Check an offer.
+import { MODES } from "./modes.js";
 import { D, employers } from "./data.js";
 import { LEVELS, bandCoverage, payAt, percentileOf, positioning, tone, payOptions, ordinal, money, k, round, reachText, pctLabel } from "./math.js";
 import { h, field, numberInput, num, kpis, table, payChart, pill, combo } from "./ui.js";
@@ -12,14 +13,14 @@ const ICONS = {
   workspace: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M9 6V3h6v3M3 12h18m-11 0v3h4v-3"/></svg>',
   report: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
 };
-export const scenarioCards = () => [
+export const scenarioCards = (params=null,filter=null) => [
   ["price", "Price a role", "What should we pay? Market pay by experience level, where a proposed range lands, and what it would take to compete."],
   ["offer", "Check an offer", "Is this offer or counteroffer competitive? Where it ranks, the raise it gives the candidate, and what to move to."],
   ["locations", "Compare locations", "Where the talent is, what it costs in each metro, and relocation and remote pay comparisons on a map."],
   ["strategy", "Search strategy", "Map a job description, assess the search target, compare sourcing markets and test alternate scenarios."],
   ["workspace", "Consultant workspace", "Save searches, record funnel outcomes, compare packages and contract costs, and build an employer research pipeline."],
   ["report", "Client report", "A decision brief for the hiring manager and HR: bottom line, pay options, competitors and next steps, as a PDF."],
-].map(([id, t, d]) => h("a", { class: "card scenario", href: `#/${id}` }, h("div", { class: "icon", html: ICONS[id] }), h("h3", {}, t), h("p", { class: "muted" }, d), h("span", { class: "go" }, "Start →")));
+].filter(([id])=>!filter||filter.includes(id)).map(([id, t, d]) => h("a", { class: "card scenario", href: params?pageLink(id,params):`#/${id}` }, h("div", { class: "icon", html: ICONS[id] }), h("h3", {}, t), h("p", { class: "muted" }, d), h("span", { class: "go" }, "Start →")));
 
 export function home(app) {
   const m = D.meta;
@@ -45,8 +46,8 @@ export function home(app) {
         field("Location", combo({ items: D.areas.map((a) => ({ value: a.id, label: a.id === "99" ? "United States (national)" : a.short, keys: a.name })), value: where, onPick: (v) => (where = v) })),
         h("div", {class:"home-quick-actions"}, h("button", { class: "btn", onclick: () => go("strategy") }, "Build search plan"), h("button",{class:"btn ghost",onclick:()=>go("price")},"See market pay"))))),
     h("section", { class: "section" }, h("div", { class: "wrap" },
-      h("h2", {}, "What do you need to do?"), h("p", { class: "muted" }, "Pick a starting point. Each one carries your role and location to the others."),
-      h("div", { class: "grid scenario-grid" }, scenarioCards()))),
+      h("h2", {}, "Choose how you want to work"),
+      h("div", { class: "grid cols-3 mode-cards" }, MODES.map(mode=>h("div",{class:"card mode-card"},h("h3",{},mode.label),h("p",{class:"muted"},mode.description),h("a",{class:"btn",href:pageLink(mode.id,DEFAULT)},"Open "+mode.label),h("div",{class:"mode-card-links"},mode.tools.map(([id,label])=>h("a",{href:pageLink(id,DEFAULT)},label)))))))),
     h("section", { class: "section", style: { paddingTop: 0 } }, h("div", { class: "wrap" },
       h("div", { class: "card stats" },
         h("div", { class: "stat" }, h("b", {}, m.occupations.length), h("span", {}, fams.join(", "))),
@@ -61,6 +62,10 @@ export function home(app) {
         h("div", { class: "card" }, h("h3", {}, "Decide and share"), h("p", { class: "muted" }, "Compare pay options, sourcing markets and employer research leads, then prepare a client-ready PDF."))))));
 }
 
+export function marketHub(app,params){
+  app.append(pageHead("Market Intelligence","Find the right compensation benchmark, check a proposed offer, compare locations or create a report."),
+    h("section",{class:"wrap section"},h("div",{class:"grid scenario-grid"},scenarioCards(params,["price","offer","locations","report"]))));
+}
 function pageHead(title, sub) { return h("section", { class: "page-head" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", {}, sub))); }
 export function nextSteps(params, here) {
   const opts = [["price", "Price this role"], ["offer", "Check an offer"], ["locations", "Compare locations"], ["strategy", "Build a search strategy"], ["workspace", "Open consultant workspace"], ["report", "Build a client report"]].filter(([id]) => id !== here);

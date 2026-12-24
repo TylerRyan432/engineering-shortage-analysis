@@ -57,6 +57,10 @@ export function combo({ items, value, placeholder = "Search…", onPick, id }) {
 }
 
 export function field(label, control, { hint, cls } = {}) {
+  // A select or radio group wrapped in its label would otherwise be announced with its current value
+  // ("Engagement type Unspecified"); name it explicitly so screen readers and tests get the label alone.
+  if (control && typeof control.getAttribute === "function" && !control.getAttribute("aria-label") &&
+      (String(control.tagName).toUpperCase() === "SELECT" || control.getAttribute("role") === "radiogroup")) control.setAttribute("aria-label", String(label));
   return h("label", { class: "f" + (cls ? " " + cls : "") }, h("span", {}, label, hint ? h("span", { class: "hint" }, " " + hint) : null), control);
 }
 export function seg(options, value, onChange) {

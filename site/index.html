@@ -16,16 +16,26 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#10243B"/><path d="M7 22 L13 14 L18 18 L25 9" stroke="#60A5FA" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>Engineering Market Intelligence</span>
     </a>
-    <nav class="nav" aria-label="Main">
-      <a href="#/price" data-nav="price">Price a role</a>
-      <a href="#/offer" data-nav="offer">Check an offer</a>
-      <a href="#/locations" data-nav="locations">Compare locations</a>
-      <a href="#/strategy" data-nav="strategy">Search strategy</a>
-      <a href="#/workspace" data-nav="workspace">Workspace</a>
-      <a href="#/report" data-nav="report">Client report</a>
+    <nav class="nav mode-nav" aria-label="Main">
+      <a href="#/market" data-nav="market" data-mode-nav="market">Market Intelligence</a>
+      <a href="#/search" data-nav="search" data-mode-nav="search">Search Management</a>
+      <a href="#/business" data-nav="business" data-mode-nav="business">Business Development</a>
       <a href="#/about" data-nav="about">Methodology</a>
     </nav>
   </div>
+  <nav class="mode-tools wrap" aria-label="Tools in current mode">
+    <div data-mode-tools="market" hidden>
+      <a href="#/price" data-nav="price">Price a role</a>
+      <a href="#/offer" data-nav="offer">Check an offer</a>
+      <a href="#/locations" data-nav="locations">Compare locations</a>
+      <a href="#/report" data-nav="report">Client report</a>
+    </div>
+    <div data-mode-tools="search" hidden>
+      <a href="#/strategy" data-nav="strategy">Search strategy</a>
+      <a href="#/search" data-nav="search">Search workspace</a>
+      <a href="#/workspace" data-nav="workspace">All project tools</a>
+    </div>
+  </nav>
 </header>
 <main id="app" tabindex="-1"><div class="wrap loading">Loading market data…</div></main>
 <footer class="footer">
