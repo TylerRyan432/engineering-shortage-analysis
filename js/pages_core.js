@@ -64,7 +64,7 @@ export function home(app) {
 
 export function marketHub(app,params){
   app.append(pageHead("Market Intelligence","Find the right compensation benchmark, check a proposed offer, compare locations or create a report."),
-    h("section",{class:"wrap section"},h("div",{class:"grid scenario-grid"},scenarioCards(params,["price","offer","locations","report"]))));
+    h("section",{class:"section"},h("div",{class:"wrap"},h("div",{class:"grid scenario-grid"},scenarioCards(params,["price","offer","locations","report"])))));
 }
 function pageHead(title, sub) { return h("section", { class: "page-head" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", {}, sub))); }
 export function nextSteps(params, here) {
