@@ -136,7 +136,7 @@ async function employerCard(m, { limit = 6, title = "Employers filing wages for 
   rows = rows.sort((a, b) => b.filings - a.filings).slice(0, limit);
   if (!rows.length) return h("div", { class: "card" }, h("h3", {}, title), h("p", { class: "muted" }, `No visa wage filings for ${m.o.name.toLowerCase()} in ${e.period}. This is not evidence of no hiring or no competition.`));
   return h("div", { class: "card" }, h("h3", {}, title),
-    h("p", { class: "note" }, `U.S. Department of Labor visa wage filings ${scope}, ${e.period}. Wage commitments by employers (titles and levels vary), not job postings. Likely staffing firms excluded. Showing up to ${limit} of ${count} employers (${filings} filings in scope). Not verified competitors.`),
+    h("p", { class: "note" }, `U.S. Department of Labor visa wage filings ${scope}, ${e.period}. Wage commitments by employers (titles and levels vary), not job postings. Likely staffing firms excluded. Showing ${Math.min(limit, count)} of ${count} employers (${filings} filings in scope). Not verified competitors.`),
     filings < 20 || count < 5 ? h("div", { class: "callout warn" }, "Limited sample: use as employer leads, not a representative wage benchmark.") : null,
     table(["Employer", "Filings", "Median filed wage", "Most common title"], rows.map((r) => [r.employer, r.filings, money(r.median), r.title]), { numCols: [1, 2] }));
 }
@@ -200,7 +200,7 @@ export function price(app, params) {
           h("p", {}, h("b", {}, `Assessment basis: ${money(assessed)} (${useTarget ? "expected hiring salary" : "range midpoint"}), ${assessedRank.phrase}. `), pill(pos, tone(pos))),
           target && !useTarget ? h("div", { class: "callout warn" }, "Expected hiring salary is outside the proposed range; midpoint used instead.") : null,
           h("p", { class: "note" }, "Positioning compares wages, not the probability of filling a job. The ceiling is the upper budget limit, not an expected offer."),
-          h("p", { class: "muted" }, `That ceiling ${reachText(cov.hi.pct, cov.hi.phrase).replace(/^./, (c) => c.toLowerCase()).replace("; ", ", ")}.`),
+          h("p", { class: "muted" }, ((t) => /^(Within|At)/.test(t) ? `That ceiling is ${t.replace(/^./, (c) => c.toLowerCase())}.` : /^Falls/.test(t) ? `That ceiling ${t.replace(/^./, (c) => c.toLowerCase()).replace("; ", ", ")}.` : t + ".")(reachText(cov.hi.pct, cov.hi.phrase))),
           table(["Option", "Base pay", "Ceiling reaches", "Ceiling vs assumed level benchmark"],
             opts.map((o) => [o.option, o.lo === o.hi ? money(o.hi) : `${money(o.lo)}–${money(o.hi)}`, o.phrase.replace("at the ", ""), o.reach]))));
       }

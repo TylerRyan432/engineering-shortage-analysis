@@ -74,7 +74,7 @@ export function actionPanel(p,ctx,{milestonesOnly=false,recordId=null}={}){
     }
   }
   root.append(section(milestonesOnly?"Milestones and commitments":"Search actions and client decisions",milestonesOnly?"Track agreed versus actual milestone dates. Dates are entered by you; no date is a predicted start or automatic SLA.":"Manage explicit actions, decisions and commitments. Dates do not create background alerts. Avoid confidential notes or personal information.",editor,status),
-    milestonesOnly?section("Milestone variance — selected project","Calendar-day difference versus the entered due date; not time-to-fill. No rate is calculated for milestones without both dates.",board):null,
+    ((milestonesOnly?section("Milestone variance — selected project","Calendar-day difference versus the entered due date; not time-to-fill. No rate is calculated for milestones without both dates.",board):null)??""),
     section(milestonesOnly?"Milestone queue":"Cross-project action queue","Choose the queue scope and export only what is displayed. Calendar reminders use neutral titles with no employer, project, or action wording.",
       h("div",{class:"fields"},field("Register scope",selectControl([["current","Selected project"],["all","Across projects"]],scope,v=>{scope=v;drawResults();})),
         milestonesOnly?null:field("Register type filter",selectControl(["All",...ACTION_TYPES],type,v=>{type=v;drawResults();})),
@@ -90,7 +90,7 @@ export function channelsPanel(p,ctx){
   const drawResults=()=>{
     if(!current)return;const r=channelResults(p,current);last=r;
     results.replaceChildren(h("div",{class:"ws-metrics"},metric("Exact-context eligible cohorts",String(r.eligible)),metric("Excluded by attribution",String(r.excludedAttribution)),metric("Other context / open / unconfirmed",String(r.excludedContext))),
-      !r.key?h("div",{class:"callout warn"},"An exact comparison requires explicit employment and work arrangement and non-fallback market evidence."):null,
+      ((!r.key?h("div",{class:"callout warn"},"An exact comparison requires explicit employment and work arrangement and non-fallback market evidence."):null)??""),
       r.groups.length?table(["Sourcing channel","Cohorts","Contacts","Replies / contacts","Submissions / contacts","Starts / contacts","Sample"],r.groups.map(g=>[g.channel,String(g.cohorts),numText(g.counts.outreach),fmtRate(g.response),fmtRate(g.submitted),fmtRate(g.started),g.small?"Limited observations":"Descriptive only"])):h("p",{class:"muted"},"No attributable, closed and confirmed cohorts in the exact context."),
       h("p",{class:"note"},"Counts come from the existing cohort records; no additional prospect records are created. A single channel can receive attribution only when the entire cohort is documented as that initial channel. Mixed and unattributed cohorts are excluded. Differences are descriptive, not causal or a validated channel ranking."));
   };
