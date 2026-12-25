@@ -8,12 +8,18 @@ import { report } from "./pages_report.js";
 import { about } from "./pages_about.js";
 import { modeFor } from "./modes.js";
 import { h } from "./ui.js";
+import { closeClientPresentation } from "./workspace_presentation.js";
 
-// Mode landing pages: Market Intelligence hub, and the workspace filtered to search or business tools.
-const PAGES = { "": home, market: marketHub, search: (app, p) => workspace(app, p, { mode: "search" }),
-  business: (app, p) => workspace(app, p, { mode: "business" }), price, offer, locations, strategy, workspace, report, about };
+const PAGES = { "": home, market: marketHub,
+  search: (app,p) => workspace(app,p,{mode:"search"}),
+  business: (app,p) => workspace(app,p,{mode:"business"}),
+  price, offer, locations, strategy, workspace, report, about };
 const app = document.getElementById("app");
 let last = null;
+// The hash is reserved for app routes. A standard #app skip link must not navigate home.
+document.querySelector(".skip")?.addEventListener("click",e=>{
+  e.preventDefault();app.focus({preventScroll:true});app.scrollIntoView({block:"start"});
+});
 
 function route() {
   const { page, params } = readHash();
@@ -30,6 +36,7 @@ function route() {
   if (current) nav.scrollLeft = current.offsetLeft - nav.offsetLeft - 24;
   if (sig === last && page !== "") return;
   last = sig;
+  closeClientPresentation();
   app.replaceChildren();
   window.scrollTo(0, 0);
   fn(app, p);

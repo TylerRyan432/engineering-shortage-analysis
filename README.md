@@ -50,3 +50,13 @@ The sync service is optional and needs separately approved infrastructure; the s
 website works without it. The federal refresh workflow stages public-data artifacts
 for review, not publication. Run node site/tests/sprint4-browser-smoke.mjs in an
 environment with Playwright Chromium for the new browser acceptance check.
+
+Sprint 8 corrects real entry-point routing for the three modes, carries home selections to mode cards,
+adds a grouped tool sidebar and private portfolio priorities, and provides report-only presentation
+using native browser dialogs. See `USABILITY_UPGRADE_NOTES.md`; run the new
+`node site/tests/sprint8-browser-smoke.mjs` along with the older acceptance scripts before release.
+
+Sprint 9 adds benchmark-to-project, intake-to-decision and salary-comparison-to-packet handoffs,
+and exact action/account/signal shortcuts. See `CONSULTANT_WORKFLOW_REVIEW.md` for the
+synthetic acceptance scenarios and `node site/tests/sprint9-browser-journeys.mjs` for
+the actual browser checks to run before deployment.

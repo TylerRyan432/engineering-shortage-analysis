@@ -52,11 +52,13 @@ function accountText(a,p){
   ].join("\n");
 }
 
-export function accountsPanel(p,ctx){
-  const root=h("div",{class:"ws-panels"}),status=statusLine(),savedRegion=h("div"),editor=h("div"),filingRegion=h("div");
-  let active=null;
+export function accountsPanel(p,ctx,{recordId=null}={}){
+  const root=h("div",{class:"ws-panels"}),status=statusLine(),savedRegion=h("div"),editor=h("div",{class:"ws-record-editor",tabindex:"-1"}),filingRegion=h("div");
+  let active=recordId&&p.accounts.some(a=>a.id===recordId)?recordId:null;
+  if(recordId)status.textContent=active?"Opened the selected account for review.":"That account is no longer present in this project. Review the pipeline.";
   const manualName=h("input",{type:"text",maxlength:150,placeholder:"Employer / organization",autocomplete:"off"});
   function touch(msg=""){ctx.touch(p);if(msg)status.textContent=msg;}
+  const focusEditor=()=>{editor.focus?.({preventScroll:true});editor.scrollIntoView?.({block:"start"});};
   function drawEditor(){
     editor.replaceChildren();
     const a=p.accounts.find(x=>x.id===active);if(!a)return;
@@ -102,7 +104,7 @@ export function accountsPanel(p,ctx){
         field("Follow-up due",dateControl(a.dueDate,v=>{a.dueDate=v;touch();drawSaved();}))
       ),
       h("div",{class:"btn-row ws-actions"},linkBox,
-        btn("Copy internal account brief",()=>copy(accountText(a,p),status)),btn("Close account editor",()=>{active=null;drawEditor();}))));
+        btn("Copy internal account brief",()=>copy(accountText(a,p),status)),btn("Record research signal for this account",()=>ctx.openProject(p.id,"opportunities",{accountId:a.id})),btn("Return to business agenda",()=>ctx.openProject(p.id,"businessagenda")),btn("Close account editor",()=>{active=null;drawEditor();}))));
   }
   function drawSaved(){
     const rows=sortAccounts(p.accounts),due=rows.filter(a=>a.status!=="Not pursuing"&&a.dueDate&&a.dueDate<=localToday()).length;
@@ -111,20 +113,20 @@ export function accountsPanel(p,ctx){
       rows.length?table(["Employer / evidence","Priority","Stage","Verification","Next action","Due","Actions"],rows.map(a=>[
         h("div",{},h("strong",{},a.name),h("div",{class:"note"},a.filing?"DOL filings · "+a.filing.scopeLabel:"Manually added"),a.evidenceDate?h("div",{class:"note"},"Evidence "+a.evidenceDate):null),
         a.priority,a.status,a.need,a.nextAction||"Not set",a.dueDate||"—",
-        h("div",{class:"btn-row"},btn("Edit account",()=>{active=a.id;drawEditor();}),btn("Remove account",()=>{if(window.confirm("Remove this employer and its saved research notes?")){p.accounts=p.accounts.filter(x=>x.id!==a.id);if(active===a.id)active=null;touch("Account removed.");drawSaved();drawEditor();}}))
+        h("div",{class:"btn-row"},btn("Edit account",()=>{active=a.id;drawEditor();focusEditor();}),btn("Remove account",()=>{if(window.confirm("Remove this employer and its saved research notes?")){p.accounts=p.accounts.filter(x=>x.id!==a.id);if(active===a.id)active=null;touch("Account removed.");drawSaved();drawEditor();}}))
       ])):h("p",{class:"muted"},"No accounts saved. Add a manually researched organization or save a disclosed wage-filing lead below."));
   }
   function add(name,filing){
     const r=addResearchAccount(p,name,{filing});status.textContent=r.message;
-    if(r.ok){active=r.account.id;touch();drawSaved();drawEditor();manualName.value="";}
-    else if(r.existing){active=r.existing.id;drawEditor();}
+    if(r.ok){active=r.account.id;touch();drawSaved();drawEditor();manualName.value="";focusEditor();}
+    else if(r.existing){active=r.existing.id;drawEditor();focusEditor();}
     return r.ok;
   }
   const savedCard=section("Employer business development pipeline","Research organizations relevant to your engineering searches. Priorities, stage and hiring-need confirmation are your own observations; no inferred buying intent or fabricated openings.",
     h("div",{class:"ws-inline"},field("Add company manually",manualName),btn("Save account",()=>add(manualName.value,null),"btn")),
     savedRegion,h("div",{class:"btn-row ws-actions"},btn("Export saved account pipeline (internal CSV)",()=>downloadCsv("employer-research-pipeline.csv",accountCsv(p)))),status);
-  root.append(savedCard,editor,section("Find research leads in the existing DOL data","Loading the bundled filing snapshot…",filingRegion));
-  drawSaved();
+  root.append(recordId?editor:savedCard,recordId?savedCard:editor,section("Find research leads in the existing DOL data","Loading the bundled filing snapshot…",filingRegion));
+  drawSaved();drawEditor();
   (async()=>{
     const req={...p.market};
     let e;

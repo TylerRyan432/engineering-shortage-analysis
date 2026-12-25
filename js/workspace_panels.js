@@ -63,6 +63,7 @@ export function intakePanel(p,ctx){
     ),status,
     h("p",{class:"note"},"For contract roles, annual base is only an occupational wage comparator; use the contract economics panel for hourly rates and actual assumptions."));
   const actions=section("Use this intake in the existing tools","Market-only navigation does not add the project label, notes, comparison target or pay band to a link. Opening with the proposed range uses the existing shared salary URL behavior.",marketSummary,
+    h("div",{class:"btn-row"},btn("Review feasibility from intake",()=>ctx.openProject(p.id,"feasibility"),"btn"),btn("Compare salary ceilings from intake",()=>ctx.openProject(p.id,"sensitivity")),btn("Prepare client meeting from intake",()=>ctx.openProject(p.id,"meeting"))),
     h("div",{class:"btn-row"},btn("Open market benchmark",()=>{location.hash=pageLink("price",p.market,{includeBand:false});}),
       btn("Open search strategy (market only)",()=>{if(!window.confirm("Open a market-only strategy and reset the existing private strategy intake draft? Saved strategy scenarios remain."))return;loadProjectStrategyDraft({});location.hash=pageLink("strategy",p.market,{includeBand:false});}),
       btn("Open strategy with intake and pay range",()=>{
@@ -75,8 +76,8 @@ export function intakePanel(p,ctx){
         if(!window.confirm("Open the existing report with the proposed salary range in its URL? Project notes and other private data will not be transferred. Review any existing report draft text before sharing."))return;
         clearStrategyHandoff();location.hash=pageLink("report",p.market);
       })),
-    h("details",{class:"more"},h("summary",{},"Preview intake discussion summary"),preview),
-    h("div",{class:"btn-row ws-actions"},btn("Copy intake discussion summary",()=>copy(preview.textContent,status))),status);
+    h("details",{class:"more"},h("summary",{},"Preview intake discussion summary (internal)"),h("p",{class:"note"},"Includes the private project label, entered target and intake notes. Do not send this internal summary without reviewing and removing restricted material; use the client meeting brief for an approved client-facing agenda."),preview),
+    h("div",{class:"btn-row ws-actions"},btn("Copy intake discussion summary",()=>copy(preview.textContent,status))),h("p",{class:"note"},"Internal copy: includes entered target, project label and intake notes."),status);
   refresh();
   return h("div",{class:"ws-panels"},setup,section("Questions to confirm","Use this as an intake checklist rather than promising a fill.",review),actions);
 }
@@ -126,8 +127,8 @@ export function funnelPanel(p,ctx){
         const snapshot=isEdit?saved.snapshot:await cohortSnapshot(p);
         if(!content.isConnected||!ctx.isActive(p.id))return;
         const record={id:isEdit?saved.id:newId(),...check.cohort,snapshot};
-        if(isEdit)p.cohorts=p.cohorts.map(c=>c.id===record.id?record:c);else p.cohorts.push(record);
-        ctx.touch(p);edit=null;status.textContent=isEdit?"Cohort updated; its original wage assumptions are unchanged.":"Cohort saved with frozen market assumptions.";draw();
+        if(isEdit){p.cohorts=p.cohorts.map(c=>c.id===record.id?record:c);if(p.workflow)p.workflow.channels=p.workflow.channels.filter(a=>a.cohortId!==record.id);}else p.cohorts.push(record);
+        ctx.touch(p);edit=null;status.textContent=isEdit?"Cohort updated; its original wage assumptions are unchanged. Reconfirm any sourcing-channel attribution.":"Cohort saved with frozen market assumptions.";draw();
       }catch(e){status.textContent="Could not save the cohort: "+e.message+". Check the benchmark data and try again.";fs.disabled=false;saveBtn.disabled=false;}
     },"btn");
     meter();
@@ -139,7 +140,7 @@ export function funnelPanel(p,ctx){
         c.start+" – "+c.end,h("div",{},c.snapshot.title,h("div",{class:"note"},c.snapshot.areaLabel+" · "+c.snapshot.work),h("div",{class:"note"},c.snapshot.targetBasis+" · "+fmtMoney(c.snapshot.target)+(c.snapshot.fallback?" · national fallback":"")),h("div",{class:"note"},"Benchmark recorded "+c.snapshot.recorded),c.acceptedN?h("div",{class:"note"},"Reported accepted base median "+fmtMoney(c.acceptedMedian)+" (n="+c.acceptedN+")"):null),
         (c.closed?"Closed":"Open")+(c.dedup?" · unique confirmed":" · unconfirmed"),c.counts.outreach??"—",c.counts.replies??"—",c.counts.submitted??"—",
         (c.counts.offers??"—")+" / "+(c.counts.accepted??"—"),c.counts.started??"—",
-        h("div",{class:"btn-row"},btn("Edit cohort",()=>{edit=c;status.textContent="Editing original cohort. Market snapshot is unchanged.";draw();}),btn("Delete cohort",()=>{if(window.confirm("Delete this recruiting cohort?")){p.cohorts=p.cohorts.filter(x=>x.id!==c.id);if(edit?.id===c.id)edit=null;ctx.touch(p);draw();}}))
+        h("div",{class:"btn-row"},btn("Edit cohort",()=>{edit=c;status.textContent="Editing original cohort. Market snapshot is unchanged.";draw();}),btn("Delete cohort",()=>{if(window.confirm("Delete this recruiting cohort?")){p.cohorts=p.cohorts.filter(x=>x.id!==c.id);if(p.workflow)p.workflow.channels=p.workflow.channels.filter(a=>a.cohortId!==c.id);if(edit?.id===c.id)edit=null;ctx.touch(p);draw();}}))
       ]),{numCols:[3,4,5,6,7]}):h("div",{class:"callout"},"No recruiting outcomes recorded. Add a real aggregate cohort below; no demo data or predicted rates are inserted."),
       sorted.length?btn("Export cohort history (CSV)",()=>downloadCsv("recruiting-cohorts.csv",cohortCsv(p))):null);
     const entry=section(isEdit?"Edit cohort":"Record a recruiting cohort",isEdit?"The original market context and wage reference are preserved. Corrections change the counts, not the historical assumptions.":"The current project role, work model and entry-date wage benchmark will be frozen when saved, not reconstructed historical wages. Do not enter individual candidate data.",
