@@ -1,9 +1,10 @@
 // Home, Price a role, Check an offer.
 import { MODES } from "./modes.js";
+import { stageSearchProject } from "./workspace_handoff.js";
 import { D, employers } from "./data.js";
 import { LEVELS, bandCoverage, payAt, percentileOf, positioning, tone, payOptions, ordinal, money, k, round, reachText, pctLabel } from "./math.js";
 import { h, field, numberInput, num, kpis, table, payChart, pill, combo } from "./ui.js";
-import { roleSetup, model, modelNotes, basisLine, writeParams, carry, DEFAULT, pageLink, clearPrivate, normalizeParams } from "./model.js";
+import { roleSetup, model, modelNotes, basisLine, writeParams, carry, DEFAULT, pageLink, clearPrivate, normalizeParams, syncNav } from "./model.js";
 
 const ICONS = {
   price: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
@@ -28,12 +29,16 @@ export function home(app) {
   let role = "t:Mechanical engineer", where = "99";
   const roleItems = m.titles.map((t) => ({ value: "t:" + t.title, label: t.title, group: "Common job titles" }))
     .concat(m.occupations.map((o) => ({ value: "o:" + o.code, label: o.name, group: o.family })));
-  const go = (page) => {
+  const links=[];
+  const chosenParams = () => {
     const p = { area: where };
     if (role.startsWith("t:")) { const t = m.titles.find((x) => x.title === role.slice(2)); Object.assign(p, { title: t.title, occ: t.occ, cmp: t.compare || "" }); }
     else p.occ = role.slice(2);
-    location.hash = pageLink(page,p);
+    return p;
   };
+  const go = page => { location.hash = pageLink(page,chosenParams()); };
+  const scopeLink=(page,label,cls)=>{const a=h("a",{class:cls,href:pageLink(page,chosenParams())},label);links.push([a,page]);return a;};
+  const refreshLinks=()=>{for(const [a,page] of links)a.href=pageLink(page,chosenParams());syncNav(chosenParams());};
   const totalFilings = m.occupations.reduce((s, o) => s + (o.filings || 0), 0);
   const indCells = Object.values(D.industries).reduce((s, v) => s + v.length, 0);
   app.append(
@@ -42,12 +47,12 @@ export function home(app) {
       h("h1", {}, "Plan engineering searches with market evidence."),
       h("p", { class: "lead" }, `Benchmark pay, assess hiring constraints, compare sourcing markets and create client-ready reports for ${m.occupations.length} engineering, technician and construction occupations across ${D.areas.length - 1} metro areas. Built on public federal data and explicit modeling assumptions.`),
       h("div", { class: "quick" },
-        field("Job title", combo({ items: roleItems, value: role, onPick: (v) => (role = v) })),
-        field("Location", combo({ items: D.areas.map((a) => ({ value: a.id, label: a.id === "99" ? "United States (national)" : a.short, keys: a.name })), value: where, onPick: (v) => (where = v) })),
+        field("Job title", combo({ items: roleItems, value: role, onPick: (v) => {role=v;refreshLinks();} })),
+        field("Location", combo({ items: D.areas.map((a) => ({ value: a.id, label: a.id === "99" ? "United States (national)" : a.short, keys: a.name })), value: where, onPick: (v) => {where=v;refreshLinks();} })),
         h("div", {class:"home-quick-actions"}, h("button", { class: "btn", onclick: () => go("strategy") }, "Build search plan"), h("button",{class:"btn ghost",onclick:()=>go("price")},"See market pay"))))),
     h("section", { class: "section" }, h("div", { class: "wrap" },
       h("h2", {}, "Choose how you want to work"),
-      h("div", { class: "grid cols-3 mode-cards" }, MODES.map(mode=>h("div",{class:"card mode-card"},h("h3",{},mode.label),h("p",{class:"muted"},mode.description),h("a",{class:"btn",href:pageLink(mode.id,DEFAULT)},"Open "+mode.label),h("div",{class:"mode-card-links"},mode.tools.map(([id,label])=>h("a",{href:pageLink(id,DEFAULT)},label)))))))),
+      h("div", { class: "grid cols-3 mode-cards" }, MODES.map(mode=>h("div",{class:"card mode-card"},h("h3",{},mode.label),h("p",{class:"muted"},mode.description),scopeLink(mode.id,"Open "+mode.label,"btn"),h("div",{class:"mode-card-links"},mode.tools.map(([id,label])=>scopeLink(id,label)))))))),
     h("section", { class: "section", style: { paddingTop: 0 } }, h("div", { class: "wrap" },
       h("div", { class: "card stats" },
         h("div", { class: "stat" }, h("b", {}, m.occupations.length), h("span", {}, fams.join(", "))),
@@ -63,8 +68,10 @@ export function home(app) {
 }
 
 export function marketHub(app,params){
+  const role=params.title||D.meta.occupations.find(o=>o.code===params.occ)?.name||params.occ;
+  const market=D.areas.find(a=>a.id===params.area)?.name||"United States";
   app.append(pageHead("Market Intelligence","Find the right compensation benchmark, check a proposed offer, compare locations or create a report."),
-    h("section",{class:"section"},h("div",{class:"wrap"},h("div",{class:"grid scenario-grid"},scenarioCards(params,["price","offer","locations","report"])))));
+    h("section",{class:"section"},h("div",{class:"wrap"},h("div",{class:"card market-context"},h("div",{},h("span",{class:"note"},"Selected market context"),h("h2",{},role+" · "+market),h("p",{class:"note"}, "BLS OEWS May "+D.meta.year+" wage snapshot. Adjusted estimates and assumptions are labeled in each tool.")),h("a",{class:"btn ghost",href:pageLink("price",params)},"Change role or market")),h("div",{class:"grid scenario-grid"},scenarioCards(params,["price","offer","locations","report"])))));
 }
 function pageHead(title, sub) { return h("section", { class: "page-head" }, h("div", { class: "wrap" }, h("h1", {}, title), h("p", {}, sub))); }
 export function nextSteps(params, here) {
@@ -156,7 +163,8 @@ export function price(app, params) {
         h("div", { class: "fields" }, field("Range from ($)", loIn), field("to ($)", hiIn), field("Expected hiring salary ($)", targetIn, { hint: "(private; optional)" }), h("p", { class: "note span-4" }, "If blank, the range midpoint is assessed. A range ceiling is not a promised hiring salary.")));
     },
     render: async () => {
-      const m = await model(params); m.lvlKey = params.lvl;
+      const request={...params};
+      const m = await model(request); m.lvlKey = request.lvl;
       const out = [...modelNotes(m)];
       const L = m.lvl.band ? m.lvl : { band: [25, 75], label: "all experience levels" };
       const [a, b] = L.band.map((p) => payAt(p, m.row, m.factor));
@@ -164,7 +172,14 @@ export function price(app, params) {
       out.push(h("div", { class: "card answer" },
         h("div", { class: "kicker" }, `${m.title} · ${m.a.id === "99" ? "United States" : m.a.short}${m.ind ? " · " + m.ind.name : ""}`),
         h("div", { class: "big" }, `${k(round(a))} – ${k(round(b))}`),
-        h("p", {}, `${m.lvl.band ? "Assumed experience-level" : "Middle-half"} pay for ${L.label.toLowerCase()}: the ${ordinal(L.band[0])} to ${ordinal(L.band[1])} percentile of the market. The median is ${money(round(m.median))}.`)));
+        h("p", {}, `${m.lvl.band ? "Assumed experience-level" : "Middle-half"} pay for ${L.label.toLowerCase()}: the ${ordinal(L.band[0])} to ${ordinal(L.band[1])} percentile of the market. The median is ${money(round(m.median))}.`),
+        h("div",{class:"btn-row benchmark-handoff"},
+          h("button",{class:"btn",type:"button",onclick:()=>{
+            if(!window.confirm("Create a new search project with this selected role, requested market, proposed pay range and any entered private target? No candidate data or reports will be copied. Your existing workspace saving preference applies."))return;
+            stageSearchProject(request,{source:"benchmark",target:request.target});
+            location.hash=pageLink("search",request,{includeBand:false});
+          }},"Start search project from benchmark"),
+          h("a",{class:"btn ghost",href:pageLink("strategy",request)},"Plan this search"))));
       out.push(kpis([["Market median", k(m.median), `BLS published ${k(m.row.p50)} (May ${D.meta.year})`],
         ["Middle half of the market", `${k(payAt(25, m.row, m.factor))} – ${k(payAt(75, m.row, m.factor))}`, "25th to 75th percentile"],
         ["People in this role", m.row.emp ? m.row.emp.toLocaleString() : "n/a", m.a.id === "99" ? "Nationwide" : `In the ${m.a.short} area`],

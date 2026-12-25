@@ -1,0 +1,40 @@
+# Sprint 9 — consultant workflow acceptance and targeted usability fixes
+
+## Scope
+Sprint 9 is a workflow review of Sprint 8, not another broad feature expansion. The three test engagements below are synthetic: no actual clients, candidates, employers, openings, source evidence, or buying intent are represented. They use installed wage data and execute the real application entry point, routed panels, form controls, private state, export models and handoffs in a Node DOM-contract harness. No external services, paid feeds, new datasets, or benchmark formula changes were introduced.
+
+## Scenario results
+
+| Simulated engagement | Tested inputs | Expected decision context and verified result |
+| --- | --- | --- |
+| Civil PE requisition | Sacramento-Roseville-Folsom, civil engineers, senior, unaged May 2025 OEWS, illustrative $95k–$115k range, private $112,345 target | Installed published median $130,150. Existing rule-of-thumb senior P62.5 reference about $144,016; illustrative ceiling gap about $29,016. Benchmark transferred into intake without pay/target in workspace URL; missing intake requirements prompted discussion; due commitment opened the exact register record and disappeared from today's queue after completion. |
+| Aerospace compensation discussion | Los Angeles-Long Beach-Anaheim, aerospace engineers, intermediate project, unaged May 2025 OEWS, $105k–$140k range, private $137,999 target. Separately test $120k ceiling with $10k increment. | Installed published median $163,280. Existing assumed senior P62.5 reference about $172,949. Illustrative shortfall at $120k ≈ $52,949 and at $140k ≈ $32,949. The report-only presentation and clipboard received the selected comparison, not the private target or intake notes. Archived packet stayed frozen after editing the comparison. Approved range stayed $105k–$140k. |
+| Employer prospecting | Two fictional employer records, one fictional research signal, dated follow-ups across two synthetic projects | Generic opportunity form requires selecting the employer when multiple exist. Starting from account B selects account B, not the first account. Evidence is explicitly unverified; selecting reviewed-source status is blocked until consultant attests to review. Clicking agenda rows opens the correct project and original account/signal editor. Updated due/action details are reflected in the original queue. |
+
+The wage values above are **from the installed snapshot**, not verified current rates. Experience percentiles are interpolated assumptions, not measured seniority pay; occupational employment is not available candidate supply, and gap arithmetic does not predict fill probability or hiring speed. Account/signal examples are fictional fixtures only.
+
+## Friction fixed
+1. **Benchmark → live project.** Added the explicit Start search project from benchmark action. Confirm creates a *new* Search Management project via a same-context one-time handoff; it copies only the market context, proposed annual base range and optional entered private target. Prior projects are not modified. Cancel does not navigate. Workspace URLs and global market links omit pay and target. Existing price, strategy, project and report flows remain.
+2. **Intake → decision.** Shortcuts lead directly from the entered intake to feasibility, salary sensitivity or client meeting. The original internal copy action still works, but the preview and copy area now explicitly identify its private label, target and notes; the meeting report is the safer shareable option after review. The linked role/market used for new-project creation is visible alongside active project information.
+3. **Comparison → one client pack.** From salary sensitivity, Prepare decision pack with this comparison stages the tested ceiling and increment and selects the new, opt-in salary comparison section. Pack builder also supports selecting it manually. The comparison reuses the existing sensitivity function; contract/fallback suppression still applies. Test inputs remain hypothetical and change neither the approved project pay assumptions nor stored target. Changing inputs/section selection invalidates the current preview. Existing PDF, HTML, presentation, copy and archived packet paths remain.
+4. **Due action → exact record.** Today's priorities opens the correct originating project and action editor with existing values, not a blank item. Return to portfolio is available. Record IDs stay in tab memory.
+5. **Business agenda → exact employer or signal.** Review links open the originating project's selected account or research-signal editor. Account editor offers a context-specific new research signal and return to agenda. Ordinary watchlist creation requires explicit employer selection if ambiguous. Selected account editor appears before the pipeline list for agenda handoffs; direct navigation focuses the active tool/editor.
+6. **Privacy/data integrity.** No automatic outreach or data enrichment, no invented demand, no new storage fields or version, no changed backup/vault schema. Existing user-enabled on-device saving preference governs new records as before. Client packet excludes private target by default; explicit salary ceilings and deliberately selected report content are shareable only after user review.
+
+## Automated validation and limitations
+- 71 JavaScript tests passed (all 69 Sprint 8 tests plus two Sprint 9 tests; one test exercises the three complete simulated journeys, another tests the added packet section and contract/fallback constraints).
+- Four Python data-review tests and five Python sync/vault server tests passed. Existing Starlette/httpx deprecation warning is unrelated.
+- Actual Playwright Chromium unavailable in this environment. The new browser suite is included at `site/tests/sprint9-browser-journeys.mjs`, syntax checked, and added to the manual browser-acceptance job. It checks desktop/tablet/mobile, input handoffs, dialog and PDF/HTML exports, exact record routing, overflow and URL privacy. **Not run in a real browser here.** Results do not certify live deployment, actual screen rendering, accessibility, usability with real clients, or time saved.
+- No data refresh, external live employer verification or posting feed; installed May 2025 snapshot unchanged.
+- Deploy only after passing the full browser-acceptance job on a review branch. All original tests and tools remain.
+
+## Consultant manual acceptance scorecard (after browser validation)
+Use neutral or permitted sample projects and an authorized device. Start with a backup. Do not put personal candidate details or confidential client text into the tool.
+
+| Goal | How to exercise | Pass criterion | Personal measurement |
+| --- | --- | --- | --- |
+| Intake preparation | Pick role + metro in Price a role, enter budget, start project, fill constraints, open feasibility and create a due decision. | No re-entry of role, range or entered target; missing qualifications and budget gap clear; task opens the right editor. | Time from benchmark to usable intake: ___ ; re-entered fields: ___ |
+| Client salary discussion | Compare the client ceiling against alternative ceilings, build decision pack, select appropriate sections, present and export PDF/HTML. | Source period and modeled experience reference evident; approved content only; no private notes/target; alternative does not overwrite approved budget. | Time from pay question to reviewed report: ___ ; explanations needed: ___ |
+| Prospecting / follow-up | Record two fictional or authorized accounts, add dated evidence to one, switch projects and open individual agenda rows. | Correct employer, source, status and originating project; no claims of verified opening, intent, or auto-contact. | Time per research record/follow-up: ___ ; wrong clicks: ___ |
+
+Only after passing these workflows with an actual browser and observing repeated consultant use should another major-feature sprint begin. Review which steps truly save time; do not infer performance improvements from the harness alone.

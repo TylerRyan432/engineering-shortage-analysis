@@ -106,14 +106,17 @@ export function shortlistPanel(p,ctx){
   showCriteria();showCandidates();showEditor();refreshPreview();return root;
 }
 
-export function opportunitiesPanel(p,ctx){
-  const root=h("div",{class:"ws-panels"}),editor=h("div"),results=h("div"),status=statusLine();
+export function opportunitiesPanel(p,ctx,{recordId=null,accountId=null}={}){
+  const root=h("div",{class:"ws-panels"}),editor=h("div",{class:"ws-record-editor",tabindex:"-1"}),results=h("div"),status=statusLine();
   let owner=p,scope="all",filter="All",type="All",query="",includeClosed=false;
-  const empty=(project)=>({id:"",accountId:project.accounts[0]?.id||"",company:project.accounts[0]?.name||"",type:SIGNAL_TYPES[0],title:"",source:"",sourceUrl:"",observed:localToday(),eventDate:"",dueDate:"",note:"",reviewed:false,status:"Research",action:""});
+  const empty=(project)=>({id:"",accountId:project.accounts.length===1?project.accounts[0].id:"",company:project.accounts.length===1?project.accounts[0].name:"",type:SIGNAL_TYPES[0],title:"",source:"",sourceUrl:"",observed:localToday(),eventDate:"",dueDate:"",note:"",reviewed:false,status:"Research",action:""});
   let draft=empty(owner);
+  if(recordId){const existing=p.ops.signals.find(s=>s.id===recordId);if(existing){draft={...existing};status.textContent="Opened the selected research signal for review. No changes saved yet.";}else status.textContent="That research signal is no longer present in this project. Review the watchlist.";}
+  else if(accountId){const account=p.accounts.find(a=>a.id===accountId);if(account){draft.accountId=account.id;draft.company=account.name;status.textContent="Selected account: "+account.name+". Enter the authorized source; no signal has been saved.";}else{draft.accountId="";draft.company="";status.textContent="That account is no longer present. Select an existing employer before recording evidence.";}}
   const notify=m=>status.textContent=m;
   function drawForm(){
     const options=owner.accounts.map(a=>[a.id,a.name]);
+    if(!draft.accountId&&options.length)options.unshift(["","Choose an employer account"]);
     if(draft.accountId&&!owner.accounts.some(a=>a.id===draft.accountId))options.unshift([draft.accountId,draft.company+" (account removed)"]);
     const set=(k,v)=>{if(["type","title","source","sourceUrl","observed","eventDate","note"].includes(k)&&v!==draft[k]){draft.reviewed=false;reviewed.checked=false;}draft[k]=v;};
     const reviewed=h("input",{type:"checkbox"});reviewed.checked=draft.reviewed;reviewed.addEventListener("change",()=>draft.reviewed=reviewed.checked);
@@ -134,6 +137,7 @@ export function opportunitiesPanel(p,ctx){
         h("div",{class:"callout"},"Add a company in Employer pipeline before recording events."),
       h("div",{class:"btn-row"},options.length?btn(draft.id?"Save research signal":"Record research signal",()=>{
         try{
+          if(!draft.id&&!owner.accounts.some(a=>a.id===draft.accountId))throw new Error("Select a saved employer account first.");
           if(!draft.id&&owner.ops.signals.length>=OPS_LIMITS.signals)throw new Error("Research signal limit reached.");
           if(draft.reviewed&&!draft.note.trim())throw new Error("Reviewed source requires an evidence summary.");
           if(draft.status==="Reviewed source"&&!draft.reviewed)throw new Error("Confirm you reviewed the source first.");
@@ -143,7 +147,7 @@ export function opportunitiesPanel(p,ctx){
           if(draft.id)owner.ops.signals=owner.ops.signals.map(x=>x.id===r.id?r:x);else owner.ops.signals.push(r);
           ctx.touch(owner);owner=p;draft=empty(owner);drawForm();drawResults();notify("Signal saved as research evidence, not a verified hiring opportunity.");
         }catch(e){notify(e.message);}
-      },"btn"):btn("Open employer pipeline",()=>ctx.openProject(owner.id,"accounts")),draft.id?btn("Cancel signal edit",()=>{owner=p;draft=empty(p);drawForm();}):null));
+      },"btn"):btn("Open employer pipeline",()=>ctx.openProject(owner.id,"accounts")),draft.id?btn("Cancel signal edit",()=>{owner=p;draft=empty(p);drawForm();}):null,btn("Return to business agenda",()=>ctx.openProject(p.id,"businessagenda"))));
   }
   const queue=()=>opportunityQueue(ctx.store.state.projects,{scope:scope==="current"?p.id:null,status:filter,type,query,includeClosed});
   function drawResults(){
@@ -153,7 +157,7 @@ export function opportunitiesPanel(p,ctx){
         h("div",{},h("strong",{},x.company),h("div",{class:"note"},x.project+(x.linked?"":" · account no longer linked")),h("div",{},x.type+": "+x.title)),
         h("div",{},h("strong",{},x.source),h("div",{class:"note"},"Observed "+x.observed+(x.eventDate?" · Event "+x.eventDate:"")),h("div",{class:"note"},x.reviewed?"Consultant reviewed":"Not reviewed"),x.sourceUrl?h("a",{href:safeEvidenceUrl(x.sourceUrl),target:"_blank",rel:"noopener noreferrer",referrerpolicy:"no-referrer"},"Open recorded source"):null),
         x.status,h("div",{},x.dueDate?x.due+" · "+x.dueDate:"Unscheduled",h("div",{class:"note"},x.action||"No action recorded")),
-        h("div",{class:"btn-row"},btn("Edit signal",()=>{const q=ctx.store.state.projects.find(y=>y.id===x.projectId);if(!q)return;owner=q;draft={...q.ops.signals.find(s=>s.id===x.id)};drawForm();notify("Editing recorded business event.");}),
+        h("div",{class:"btn-row"},btn("Edit signal",()=>{const q=ctx.store.state.projects.find(y=>y.id===x.projectId);if(!q)return;owner=q;draft={...q.ops.signals.find(s=>s.id===x.id)};drawForm();editor.focus?.({preventScroll:true});editor.scrollIntoView?.({block:"start"});notify("Editing recorded business event.");}),
           btn("Remove signal",()=>{if(window.confirm("Delete this recorded business event? The underlying employer account remains.")){const q=ctx.store.state.projects.find(y=>y.id===x.projectId);if(!q)return;q.ops.signals=q.ops.signals.filter(s=>s.id!==x.id);ctx.touch(q);if(draft.id===x.id){owner=p;draft=empty(p);drawForm();}drawResults();}}))
       ])):h("p",{class:"muted"},"No matching business events. Save an employer and record a real, authorized evidence source."));
   }

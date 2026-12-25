@@ -4,6 +4,8 @@ import { normalizeParams, SHARED_KEYS } from "./model.js";
 import { FUNNEL, EMPLOYMENT, WORK, ACCOUNT_STATUS, PRIORITY, PACKAGE_FIELDS, ECON_FIELDS, optionalNumber,
   integerCount, isoDate, localToday, defaultPackages, defaultEconomics, validateCohortDraft } from "./workspace_calc.js";
 
+import { defaultDecisionData,sanitizeDecisionData } from "./workspace_decisions.js";
+import { defaultWorkflow,sanitizeWorkflow } from "./workspace_workflow.js";
 import { defaultOps, sanitizeOps } from "./workspace_ops.js";
 import { reportSettings, planSettings } from "./workspace_insights.js";
 
@@ -123,7 +125,7 @@ function sanitizeAccount(raw){
 export function createProject(market={},label="New search",id=newId()) {
   const today=localToday();
   return {id,label:cleanText(label,100).trim()||"New search",status:"Active",created:today,updated:today,
-    market:marketContext(market),intake:defaultIntake(),cohorts:[],packages:defaultPackages(),economics:defaultEconomics(),accounts:[],clientReport:reportSettings(),activityPlan:planSettings(),ops:defaultOps()};
+    market:marketContext(market),intake:defaultIntake(),cohorts:[],packages:defaultPackages(),economics:defaultEconomics(),accounts:[],clientReport:reportSettings(),activityPlan:planSettings(),ops:defaultOps(),workflow:defaultWorkflow(),decision:defaultDecisionData()};
 }
 
 export function duplicateProject(project,id=newId()) {
@@ -157,6 +159,8 @@ function sanitizeProject(raw){
     assert(!accountIds.has(a.id),"Duplicate employer account identifier.");
     accountIds.add(a.id);project.accounts.push(a);
   }
+  project.workflow=sanitizeWorkflow(raw.workflow,project.cohorts);
+  project.decision=sanitizeDecisionData(raw.decision);
   return project;
 }
 

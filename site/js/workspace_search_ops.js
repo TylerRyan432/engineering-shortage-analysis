@@ -7,19 +7,14 @@ import {OPS_LIMITS,WEEK_FIELDS,emptyWeeklyNotes,feasibility,feasibilityText,trad
 import {reportHtml,createProjectPdf,assessmentText} from "./workspace_report.js";
 import {h,field,btn,statusLine,selectControl,textControl,numberControl,dateControl,section,metric,table,copy,download,downloadCsv,numText,signedMoney} from "./workspace_ui.js";
 
+import {openClientPresentation,safePreview} from "./workspace_presentation.js";
+export {safePreview};
+
 export function reportActions(build,status,stem,prefix){
   const ready=()=>{const a=build();if(!a){status.textContent="Prepare a report preview first.";return null;}return a;};
-  return h("div",{class:"btn-row ws-actions"},btn("Download "+prefix+" PDF",()=>{try{const a=ready();if(a)createProjectPdf(a).save(stem+".pdf");}catch(e){status.textContent=e.message;}},"btn"),
+  return h("div",{class:"btn-row ws-actions"},btn("Present "+prefix,()=>{const a=ready();if(a)openClientPresentation(a,status);},"btn"),btn("Download "+prefix+" PDF",()=>{try{const a=ready();if(a)createProjectPdf(a).save(stem+".pdf");}catch(e){status.textContent=e.message;}},"btn"),
     btn("Download "+prefix+" HTML",()=>{const a=ready();if(a)download(stem+".html",reportHtml(a),"text/html;charset=utf-8");}),
     btn("Copy "+prefix,()=>{const a=ready();if(a)copy(assessmentText(a),status);}));
-}
-export function safePreview(a){
-  return h("div",{class:"ws-client-preview"},h("div",{class:"ws-report-head"},h("span",{class:"note"},a.brand),h("h2",{},a.reportTitle),h("h3",{},a.title),h("p",{class:"muted"},a.location+" · "+a.asOf),
-      a.preparedFor?h("p",{},"Prepared for "+a.preparedFor):null,a.preparedBy?h("p",{},"Prepared by "+a.preparedBy):null),
-    h("div",{class:"ws-assessment"},h("h3",{},a.headline),h("p",{},a.assessment)),
-    table([a.tableTitle||"Recorded evidence","Value"],a.rows),
-    h("h3",{},a.decisionTitle||"Decisions to confirm"),a.decisions.length?h("ul",{class:"ws-decisions"},a.decisions.map(x=>h("li",{},x))):h("p",{class:"muted"},"No client-approved notes added."),
-    h("div",{class:"ws-report-note"},h("strong",{},"Source and limitations"),h("p",{},a.basis),h("ul",{},a.notes.map(x=>h("li",{},x)))));
 }
 export function feasibilityPanel(p,ctx){
   const status=statusLine(),region=h("div",{class:"ws-panels","aria-live":"polite"},h("p",{class:"note"},"Preparing decision flags…"));let result=null;

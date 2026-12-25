@@ -43,8 +43,8 @@ try{
     await button("Save account").click();
     await page.getByRole("heading",{name:"Research account: Example engineering company"}).waitFor();
     assert.equal(await page.evaluate(()=>localStorage.getItem("emi.consultant-workspace.v1")),null);
-    // The storage panel collapses once a project exists.
-    await page.getByText("Privacy, local saving and backup",{exact:true}).click();
+    // Open the storage panel only if it is collapsed (its default differs by mode).
+    if(!(await page.getByText("Privacy, local saving and backup",{exact:true}).evaluate(s=>s.parentNode.open)))await page.getByText("Privacy, local saving and backup",{exact:true}).click();
     await button("Enable on-device saving").click();
     await page.reload();
     await page.getByText("Private test project",{exact:true}).first().waitFor();

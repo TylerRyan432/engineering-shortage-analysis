@@ -3,6 +3,7 @@ import { clientAssessment, reportSettings, planSettings, insightHistory, activit
 import { fmtRate, fmtMoney, localToday, isoDate } from "./workspace_calc.js";
 import { cohortSnapshot } from "./workspace_panels.js";
 import { reportHtml, createProjectPdf, assessmentText } from "./workspace_report.js";
+import { openClientPresentation } from "./workspace_presentation.js";
 
 export function executivePanel(p,ctx){
   const root=h("div",{class:"ws-panels"}),preview=h("div",{class:"ws-client-preview","aria-live":"polite"},"Preparing project benchmark…"),status=statusLine();
@@ -22,8 +23,8 @@ export function executivePanel(p,ctx){
         h("div",{class:"ws-metrics"},a.rows.slice(0,p.clientReport.includeTarget?5:4).map(([k,v])=>metric(k,v))),
         table(["Benchmark & intake assumptions","Value"],a.rows),
         h("h3",{},"Decisions to confirm"),a.decisions.length?h("ol",{class:"ws-decisions"},a.decisions.map(x=>h("li",{},x))):h("p",{},"Review assumptions with the hiring team."),
-        h("div",{class:"ws-report-note"},h("strong",{},"Benchmark and limitations"),h("p",{},a.basis),h("p",{},"Source: "+a.source),h("ul",{},a.notes.map(x=>h("li",{},x)))));
-      actions.replaceChildren(btn("Download project brief (PDF)",()=>{try{if(assessment)createProjectPdf(assessment).save("project-market-brief.pdf");}catch(e){status.textContent=e.message;}},"btn"),
+        h("div",{class:"ws-report-note"},h("strong",{},"Benchmark and limitations"),h("p",{},a.basis),a.source?h("p",{},"Source: "+a.source):null,h("ul",{},a.notes.map(x=>h("li",{},x)))));
+      actions.replaceChildren(btn("Present executive brief",()=>openClientPresentation(assessment,status),"btn"),btn("Download project brief (PDF)",()=>{try{if(assessment)createProjectPdf(assessment).save("project-market-brief.pdf");}catch(e){status.textContent=e.message;}},"btn"),
         btn("Download print-ready HTML",()=>{if(assessment)download("project-market-brief.html",reportHtml(assessment),"text/html;charset=utf-8");}),
         btn("Copy executive summary",()=>{if(assessment)copy(assessmentText(assessment),status);}));
     }catch(e){if(root.isConnected&&rev===revision)preview.textContent="Could not build a report: "+e.message;}

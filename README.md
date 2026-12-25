@@ -31,3 +31,9 @@ BLS Occupational Employment and Wage Statistics · DOL OFLC LCA disclosure data 
 
 ## Static website — review upgrades
 The static Engineering Market Intelligence site in `site/` supports three modes: Market Intelligence, Search Management and Business Development. See [Sprint 5 search operations and safe installation notes](SEARCH_OPERATIONS_UPGRADE_NOTES.md) for tools, backup compatibility, limitations, tests and deployment instructions. It is a review copy until published through the existing GitHub Pages workflow.
+
+Sprint 6 adds the [consultant workflow and search portfolio](SEARCH_WORKFLOW_UPGRADE_NOTES.md). Sprint 7 adds [client decision intelligence and a combined business agenda](CLIENT_DECISION_UPGRADE_NOTES.md), plus a review-only regression workflow. See the linked notes for safe installation and limitations.
+
+Sprint 8 fixes the actual three-mode routing and introduces a streamlined tool navigator, daily search priorities and client-only presentation. See [usability upgrade notes](USABILITY_UPGRADE_NOTES.md) for the changes, verification and release gate.
+
+Sprint 9 adds targeted end-to-end workflow handoffs for intake, salary decision packs and employer follow-up. Read [consultant workflow review and acceptance scorecard](CONSULTANT_WORKFLOW_REVIEW.md) for synthetic scenarios, verified results and release limitations.
