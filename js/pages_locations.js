@@ -100,8 +100,8 @@ export function locations(app, params) {
         const picks = rows.filter((r) => selected.has(r.id));
         shortlist.replaceChildren(h("h3", {}, "Metro shortlist"), h("p", { class: "note" }, `Compare up to 3 metros (${picks.length}/3). Shortlist selections stay in this view; use CSV to save them.`),
           picks.length ? table(["Metro","People","Median","Pay rank","Concentration","Price index"], picks.map((r) => [r.name, r.workers.toLocaleString(), k(r.median), r.pctTxt, r.lq == null ? "—" : r.lq.toFixed(1) + "×", r.rpp ?? "—"])) : h("p", { class: "muted" }, "Select metros in the table or on the map."),
-          picks.length ? h("div", { class: "btn-row" }, h("button", { class: "btn ghost small", onclick: () => { selected.clear(); drawShortlist(); } }, "Clear shortlist"),
-            h("button", { class: "btn ghost small", onclick: () => exportMetros(picks) }, "Download shortlist (CSV)")) : null);
+          ((picks.length ? h("div", { class: "btn-row" }, h("button", { class: "btn ghost small", onclick: () => { selected.clear(); drawShortlist(); } }, "Clear shortlist"),
+            h("button", { class: "btn ghost small", onclick: () => exportMetros(picks) }, "Download shortlist (CSV)")) : null)??""));
         controls.forEach((checkbox, id) => { checkbox.checked = selected.has(id); checkbox.disabled = selected.size >= 3 && !selected.has(id); });
       };
       function toggle(id) {

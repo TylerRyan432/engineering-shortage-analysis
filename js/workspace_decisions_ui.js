@@ -22,8 +22,8 @@ export function sensitivityPanel(p,ctx){
       if(!root.isConnected||!ctx.isActive(p.id)||seq!==rev)return;
       current=sensitivityBrief(p,r);
       region.replaceChildren(h("div",{class:"ws-metrics"},r.levels.map(l=>metric(l.label+" assumed reference",fmtMoney(l.reference),"P"+l.pct+(r.fallback?" · national fallback":"")))),
-        r.fallback?h("div",{class:"callout warn"},"Local wage evidence unavailable. National comparator shown; local ranks and gaps suppressed."):null,
-        r.contract?h("div",{class:"callout warn"},"Annual wage comparator only; annual shortfalls and ranks are suppressed for hourly contract engagements."):null,
+        r.fallback?h("div",{class:"callout warn"},"Local wage evidence unavailable. National comparator shown; local ranks and gaps suppressed."):"",
+        r.contract?h("div",{class:"callout warn"},"Annual wage comparator only; annual shortfalls and ranks are suppressed for hourly contract engagements."):"",
         table(["Tested annual ceiling","Approximate wage rank",...r.levels.map(l=>l.label+" shortfall")],r.rows.map(x=>[fmtMoney(x.pay),x.phrase,...x.gaps.map(fmtMoney)])),
         h("p",{class:"note"},r.basis),h("p",{class:"note"},"The rows are baseline − increment, baseline, baseline + increment and baseline + two increments; positive ceilings only. Shortfalls are descriptive differences, not fill probabilities or salary prescriptions."));
       preview.replaceChildren(safePreview(current));
@@ -51,8 +51,8 @@ export function sourcingMarketsPanel(p,ctx){
       current=marketShortlistBrief(p,r);
       results.replaceChildren(table(["Hiring / sourcing market","Wage source","Median / reference","Ceiling shortfall","Reported employment","Center distance","Price index"+(r.rppYear?" ("+r.rppYear+")":"")],r.records.map(x=>[
         x.location,x.fallback?"National fallback":x.sourceArea,fmtMoney(x.median)+" / "+fmtMoney(x.reference),fmtMoney(x.gap),numText(x.emp),x.dist==null?"—":Math.round(x.dist)+" mi",no(x.rpp)])),
-        r.records.some(x=>x.fallback)?h("div",{class:"callout warn"},"Some areas lack a published wage row; national comparators are shown and local gap/employment suppressed."):null,
-        r.contract?h("div",{class:"callout warn"},"Annual comparators only; contract wage shortfalls are suppressed."):null,
+        ((r.records.some(x=>x.fallback)?h("div",{class:"callout warn"},"Some areas lack a published wage row; national comparators are shown and local gap/employment suppressed."):null)??""),
+        ((r.contract?h("div",{class:"callout warn"},"Annual comparators only; contract wage shortfalls are suppressed."):null)??""),
         h("p",{class:"note"},"Proposed annual ceiling/comparator: "+fmtMoney(r.ceiling)+". Employment is not available candidates. Distances are approximate metro-center straight-line distances, not commutes. Price index is bundled BEA RPP, not a personal budget."),
         r.records.map(x=>h("p",{class:"note"},x.location+": "+x.basis)));
       preview.replaceChildren(safePreview(current));
@@ -76,7 +76,7 @@ export function vacancyPanel(p,ctx){
   function updateSaved(){
     const s=p.decision.vacancy;
     savedInfo.replaceChildren(s?h("p",{class:"note"},"Saved "+s.captured+" · "+scopeLabel(s.scope)):h("p",{class:"note"},"No scenario saved. Drafts are not automatically added to the project."),
-      s&&!sameScope(s.scope,scopeOf(p))?h("div",{class:"callout warn"},"Saved assumptions belong to an earlier scope. A fresh draft is shown. Enter current assumptions and explicitly resave before including them in a decision pack."):null);
+      ((s&&!sameScope(s.scope,scopeOf(p))?h("div",{class:"callout warn"},"Saved assumptions belong to an earlier scope. A fresh draft is shown. Enter current assumptions and explicitly resave before including them in a decision pack."):null)??""));
   }
   function refresh(){
     current=null;preview.replaceChildren();
@@ -106,7 +106,7 @@ export function benchmarkPanel(p,ctx){
   const reflect=()=>{
     if(current)currentView.replaceChildren(h("div",{class:"ws-metrics"},metric("Published median",fmtMoney(current.publishedMedian),current.fallback?"National fallback":"May "+current.year),
       metric("Selected modeled / unaged median",fmtMoney(current.median)),metric("Assumed experience reference",fmtMoney(current.reference),LEVELS[current.lvl].label),metric("Captured basis",current.basis==="published"?"Unaged BLS":current.basis.toUpperCase())),
-      h("p",{class:"note"},current.evidence),current.fallback?h("div",{class:"callout warn"},"Requested local wage row is unavailable. This snapshot records the national fallback; no local comparison will be calculated."):null);
+      h("p",{class:"note"},current.evidence),((current.fallback?h("div",{class:"callout warn"},"Requested local wage row is unavailable. This snapshot records the national fallback; no local comparison will be calculated."):null)??""));
     const rows=p.decision.benchmarks.slice().reverse();
     history.replaceChildren(rows.length?table(["Capture / scope","Source evidence","Published median","Modeled median / reference","Difference vs current","Actions"],rows.map(s=>{
       const cmp=current?compareBenchmark(current,s):null;

@@ -61,7 +61,9 @@ export function field(label, control, { hint, cls } = {}) {
   // ("Engagement type Unspecified"); name it explicitly so screen readers and tests get the label alone.
   if (control && typeof control.getAttribute === "function" && !control.getAttribute("aria-label") &&
       (String(control.tagName).toUpperCase() === "SELECT" || control.getAttribute("role") === "radiogroup")) control.setAttribute("aria-label", String(label));
-  return h("label", { class: "f" + (cls ? " " + cls : "") }, h("span", {}, label, hint ? h("span", { class: "hint" }, " " + hint) : null), control);
+  // A label wrapping a group of buttons would name (and click) the first button, so groups get a plain wrapper.
+  const group = control && typeof control.getAttribute === "function" && control.getAttribute("role") === "radiogroup";
+  return h(group ? "div" : "label", { class: "f" + (cls ? " " + cls : "") }, h("span", {}, label, hint ? h("span", { class: "hint" }, " " + hint) : null), control);
 }
 export function seg(options, value, onChange) {
   const wrap = h("div", { class: "seg", role: "radiogroup" });

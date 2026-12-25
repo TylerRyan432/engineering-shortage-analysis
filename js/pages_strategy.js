@@ -186,7 +186,7 @@ function employerPanel(e,params) {
       table(["Employer","Filings","Median filed wage","Common filed title"],data.slice(0,12).map(r=>[r.employer,cell(formatInt(r.filings),r.filings),cell(formatMoney(r.median),r.median),r.title]),{numCols:[1,2],sortable:true})]));
   }
   card.append(h("h2",{},"Employer research leads"),
-    e.available===false?h("div",{class:"callout warn"},"The employer file for this occupation is missing or could not be loaded. The absence of displayed filings is not a market finding."):null,
+    ((e.available===false?h("div",{class:"callout warn"},"The employer file for this occupation is missing or could not be loaded. The absence of displayed filings is not a market finding."):null)??""),
     h("p",{class:"note"},"DOL wage filings · "+e.period+". Not verified openings, actual hires, or direct competitors. Staffing flags are heuristic. Research each employer before outreach."),
     h("div",{class:"fields"},field("Filing scope",scopeSelect,{cls:"span-2"}),field("Filter employers or filed titles",q),field("Minimum filings",minInput),
       h("label",{class:"strategy-check span-4"},staff,"Include likely staffing and IT-services firms")),
